@@ -183,21 +183,32 @@ public class KioskAttendanceService {
 
     @Transactional(readOnly = true)
     public List<PendingReview> pending(UUID companyId) {
-        List<PendingReview> result = new ArrayList<>();
+        java.util.Map<ReviewGroup, List<AttendanceAttempt>> grouped = new java.util.LinkedHashMap<>();
         for (AttendanceAttempt attempt : attempts.findByCompanyIdAndStatusOrderByEventTimeDesc(companyId, PENDING)) {
-            Employee employee = employees.findByIdAndCompanyId(attempt.getEmployeeId(), companyId).orElse(null);
+            ReviewGroup key = new ReviewGroup(attempt.getEmployeeId(), attempt.getWorkDate(), attempt.getEventType());
+            grouped.computeIfAbsent(key, ignored -> new ArrayList<>()).add(attempt);
+        }
+
+        List<PendingReview> result = new ArrayList<>();
+        for (java.util.Map.Entry<ReviewGroup, List<AttendanceAttempt>> entry : grouped.entrySet()) {
+            ReviewGroup group = entry.getKey();
+            List<AttendanceAttempt> retries = entry.getValue();
+            AttendanceAttempt firstAttempt = retries.stream()
+                    .min(java.util.Comparator.comparing(AttendanceAttempt::getEventTime)).orElseThrow();
+            Employee employee = employees.findByIdAndCompanyId(group.employeeId(), companyId).orElse(null);
             if (employee == null) continue;
-            Window window = window(attempt.getWorkDate(), zoneFor(companyId));
+            Window window = window(group.workDate(), zoneFor(companyId));
             List<AttendanceEvent> dayEvents = events.findByCompanyIdAndEmployeeIdAndEventTimeBetweenOrderByEventTimeAsc(
                     companyId, employee.getId(), window.start(), window.end());
             OffsetDateTime in = dayEvents.stream().filter(e -> CHECK_IN.equals(e.getEventType())).map(AttendanceEvent::getEventTime).findFirst().orElse(null);
             OffsetDateTime out = dayEvents.stream().filter(e -> CHECK_OUT.equals(e.getEventType())).map(AttendanceEvent::getEventTime).findFirst().orElse(null);
-            result.add(new PendingReview(attempt.getId(), employee.getId(), employee.getEmployeeCode(), employee.getFullName(),
-                    attempt.getEventType(), attempt.getWorkDate(), attempt.getEventTime(), attempt.getReasonCode(),
-                    attempt.getFaceMatch(), attempt.getFaceMatchScore(), in, out,
-                    "/api/v1/attendance/kiosk/reviews/" + attempt.getId() + "/captured-photo",
+            result.add(new PendingReview(firstAttempt.getId(), employee.getId(), employee.getEmployeeCode(), employee.getFullName(),
+                    group.eventType(), group.workDate(), firstAttempt.getEventTime(), firstAttempt.getReasonCode(),
+                    firstAttempt.getFaceMatch(), firstAttempt.getFaceMatchScore(), in, out, retries.size(),
+                    "/api/v1/attendance/kiosk/reviews/" + firstAttempt.getId() + "/captured-photo",
                     "/api/v1/admin/kiosk/employees/" + employee.getId() + "/photo"));
         }
+        result.sort(java.util.Comparator.comparing(PendingReview::eventTime).reversed());
         return result;
     }
 
@@ -223,41 +234,41 @@ public class KioskAttendanceService {
                 .orElseThrow(() -> new IllegalArgumentException("Pending attendance attempt not found"));
         employees.findByIdAndCompanyIdForUpdate(attempt.getEmployeeId(), companyId)
                 .orElseThrow(() -> new IllegalArgumentException("Employee not found"));
-        if (!PENDING.equals(attempt.getStatus())) throw new IllegalStateException("Attempt is no longer pending review");
+        List<AttendanceAttempt> pendingGroup = attempts
+                .findByCompanyIdAndEmployeeIdAndWorkDateAndEventTypeAndStatusOrderByEventTimeAsc(
+                        companyId, attempt.getEmployeeId(), attempt.getWorkDate(), attempt.getEventType(), PENDING);
+        if (pendingGroup.isEmpty()) throw new IllegalStateException("Attendance attempts are no longer pending review");
+        AttendanceAttempt firstAttempt = pendingGroup.get(0);
         AppUser actor = users.findByEmail(actorEmail.toLowerCase().trim()).orElseThrow();
-        attempt.setReviewedByUserId(actor.getId());
-        attempt.setReviewedAt(OffsetDateTime.now(zoneFor(companyId)));
-        attempt.setReviewReason(reason);
+        OffsetDateTime reviewedAt = OffsetDateTime.now(zoneFor(companyId));
+        for (AttendanceAttempt pendingAttempt : pendingGroup) {
+            pendingAttempt.setReviewedByUserId(actor.getId());
+            pendingAttempt.setReviewedAt(reviewedAt);
+            pendingAttempt.setReviewReason(reason);
+        }
         if (accept) {
             boolean eventExists = events.findByCompanyIdAndEmployeeIdAndEventTimeBetweenOrderByEventTimeAsc(
-                            companyId, attempt.getEmployeeId(),
-                            window(attempt.getWorkDate(), zoneFor(companyId)).start(),
-                            window(attempt.getWorkDate(), zoneFor(companyId)).end())
-                    .stream().anyMatch(e -> attempt.getEventType().equals(e.getEventType()));
+                            companyId, firstAttempt.getEmployeeId(),
+                            window(firstAttempt.getWorkDate(), zoneFor(companyId)).start(),
+                            window(firstAttempt.getWorkDate(), zoneFor(companyId)).end())
+                    .stream().anyMatch(e -> firstAttempt.getEventType().equals(e.getEventType()));
             if (eventExists) throw new IllegalStateException("A successful event of this type already exists for this workday");
-            AttendanceEvent event = makeEvent(attempt.getEmployeeId(), companyId, attempt.getEventType(),
-                    attempt.getEventTime(), Boolean.TRUE.equals(attempt.getFaceMatch()),
-                    attempt.getFaceMatchScore() == null ? null : attempt.getFaceMatchScore().doubleValue(),
-                    "admin-review:" + attempt.getId(), "ADMIN_REVIEW", "ADMIN_APPROVED:" + attempt.getReasonCode());
+            AttendanceEvent event = makeEvent(firstAttempt.getEmployeeId(), companyId, firstAttempt.getEventType(),
+                    firstAttempt.getEventTime(), Boolean.TRUE.equals(firstAttempt.getFaceMatch()),
+                    firstAttempt.getFaceMatchScore() == null ? null : firstAttempt.getFaceMatchScore().doubleValue(),
+                    "admin-review:" + firstAttempt.getId(), "ADMIN_REVIEW", "ADMIN_APPROVED:" + firstAttempt.getReasonCode());
             events.save(event);
-            attempt.setStatus("APPROVED");
-            List<AttendanceAttempt> sameTypePending = attempts
-                    .findByCompanyIdAndEmployeeIdAndWorkDateAndEventTypeAndStatusOrderByEventTimeAsc(
-                            companyId, attempt.getEmployeeId(), attempt.getWorkDate(), attempt.getEventType(), PENDING);
-            for (AttendanceAttempt other : sameTypePending) {
-                if (!other.getId().equals(attempt.getId())) {
-                    other.setStatus("RETRY_SUPERSEDED");
-                    other.setReviewReason("Another attempt for this attendance action was approved by the administrator.");
-                }
+            for (AttendanceAttempt pendingAttempt : pendingGroup) {
+                pendingAttempt.setStatus(pendingAttempt.getId().equals(firstAttempt.getId()) ? "APPROVED" : "RETRY_SUPERSEDED");
             }
-            attempts.saveAll(sameTypePending);
         } else {
-            attempt.setStatus("REJECTED");
+            pendingGroup.forEach(pendingAttempt -> pendingAttempt.setStatus("REJECTED"));
         }
-        attempts.save(attempt);
+        attempts.saveAll(pendingGroup);
         writeAudit(companyId, actorEmail, accept ? "ATTENDANCE_ATTEMPT_APPROVED" : "ATTENDANCE_ATTEMPT_REJECTED",
-                attempt.getEmployeeId() + " " + attempt.getEventType() + ": " + (reason == null ? "" : reason));
-        return new ReviewDecision(attempt.getId(), attempt.getStatus(), attempt.getEventType(), attempt.getEventTime());
+                firstAttempt.getEmployeeId() + " " + firstAttempt.getEventType() + ": " + (reason == null ? "" : reason));
+        return new ReviewDecision(firstAttempt.getId(), accept ? "APPROVED" : "REJECTED",
+                firstAttempt.getEventType(), firstAttempt.getEventTime());
     }
 
     @Transactional(readOnly = true)
@@ -420,6 +431,7 @@ public class KioskAttendanceService {
 
     private record Window(LocalDate date, OffsetDateTime start, OffsetDateTime end) {}
     private record Action(String eventType, boolean allowed, String status, OffsetDateTime eligibleAt, String reason) {}
+    private record ReviewGroup(UUID employeeId, LocalDate workDate, String eventType) {}
 
     public record AttendanceResult(String status, String eventType, Boolean faceMatch, Double similarity,
                                    OffsetDateTime eligibleAt, OffsetDateTime retryUntil, OffsetDateTime eventTime, String reasonCode,
@@ -430,7 +442,7 @@ public class KioskAttendanceService {
     public record PendingReview(UUID id, UUID employeeId, String employeeCode, String employeeName,
                                 String eventType, LocalDate eventDate, OffsetDateTime eventTime,
                                 String reasonCode, Boolean faceMatch, BigDecimal similarity,
-                                OffsetDateTime checkInTime, OffsetDateTime checkOutTime,
+                                OffsetDateTime checkInTime, OffsetDateTime checkOutTime, int attemptCount,
                                 String capturedPhotoUrl, String enrolledPhotoUrl) {}
     public record ReviewDecision(UUID id, String status, String eventType, OffsetDateTime eventTime) {}
 }

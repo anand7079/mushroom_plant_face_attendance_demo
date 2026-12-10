@@ -53,6 +53,7 @@ export interface PendingAttendance {
   similarity: number | null;
   checkInTime: string | null;
   checkOutTime: string | null;
+  attemptCount: number;
   capturedPhotoUrl: string;
   enrolledPhotoUrl: string;
 }

@@ -70,12 +70,12 @@ All paths below require the signed-in ADMIN access token. Admin report/review pa
 | Attendance state | GET | `/api/v1/attendance/kiosk/{employeeId}/state` | Check-in/out eligibility and times |
 | Submit attendance photo | POST | `/api/v1/attendance/kiosk/{employeeId}/capture` | multipart `file`, `idempotencyKey`; GPS is not used |
 | Today's attendance | GET | `/api/v1/attendance/kiosk/today` | Per-employee check-in and check-out summary |
-| Pending failed attempts | GET | `/api/v1/attendance/kiosk/reviews` | Pending records with both photo URLs and event type/time |
+| Pending failed attempts | GET | `/api/v1/attendance/kiosk/reviews` | One grouped record per employee/workday/event type, with first attempt time, retry count, and both photo URLs |
 | Captured review photo | GET | `/api/v1/attendance/kiosk/reviews/{attemptId}/captured-photo` | Requires `X-Admin-Panel-Token` |
 | Accept/reject attempt | POST | `/api/v1/attendance/kiosk/reviews/{attemptId}/decision` | `{ accept, reason }`; requires panel token |
 | Monthly attendance | GET | `/api/v1/attendance/kiosk/month?year=YYYY&month=MM` | Check-in/out days and paired working hours; requires panel token |
 
-Demo timing currently allows a failed check-in retry for 2 minutes. After that, a new attempt is classified as check-out; after a successful check-in, check-out is available 2 minutes later. Failed check-outs retain a 20-minute retry window. These short values are intended for demo validation and should be reviewed before production.
+Demo timing currently allows a failed check-in retry for 2 minutes. After that, a new attempt is classified as check-out; after a successful check-in, check-out is available 2 minutes later. Failed check-outs retain a 20-minute retry window. These short values are intended for demo validation and should be reviewed before production. Accepting or rejecting a grouped review resolves every pending retry in that employee/workday/event group; approval records the first attempt's timestamp.
 
 ## Offices
 
