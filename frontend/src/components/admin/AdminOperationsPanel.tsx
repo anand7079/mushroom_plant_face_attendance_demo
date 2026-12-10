@@ -47,6 +47,7 @@ export default function AdminOperationsPanel({ adminPanelToken, onAuthorizationE
   const [photo, setPhoto] = useState<File | null>(null);
   const [cameraStarting, setCameraStarting] = useState(false);
   const [cameraVisible, setCameraVisible] = useState(false);
+  const [cameraTarget, setCameraTarget] = useState<"enrollment" | "replacement">("enrollment");
   const [{ stream, error: cameraError, isActive, videoRef }, { start, stop, capture }] = useCamera();
   const [manualEmployeeId, setManualEmployeeId] = useState("");
   const [manualDate, setManualDate] = useState(localDate);
@@ -76,7 +77,8 @@ export default function AdminOperationsPanel({ adminPanelToken, onAuthorizationE
 
   useEffect(() => () => stop(), [stop]);
 
-  const openCamera = async () => {
+  const openCamera = async (target: "enrollment" | "replacement") => {
+    setCameraTarget(target);
     setError(null); setCameraStarting(true); setCameraVisible(true);
     const ok = await start("user");
     setCameraStarting(false);
@@ -87,6 +89,13 @@ export default function AdminOperationsPanel({ adminPanelToken, onAuthorizationE
     const blob = await capture();
     if (!blob) { setError("Camera is not ready yet. Wait for the preview and try again."); return; }
     setPhoto(blobToFile(blob, `employee-enrollment-${Date.now()}.jpg`));
+    stop(); setCameraVisible(false);
+  };
+
+  const captureReplacementPhoto = async () => {
+    const blob = await capture();
+    if (!blob) { setError("Camera is not ready yet. Wait for the preview and try again."); return; }
+    setReplacementPhoto(blobToFile(blob, `employee-photo-update-${Date.now()}.jpg`));
     stop(); setCameraVisible(false);
   };
 
@@ -196,13 +205,8 @@ export default function AdminOperationsPanel({ adminPanelToken, onAuthorizationE
           <input type="file" accept="image/jpeg,image/png" onChange={(event) => chooseUpload(event.target.files?.[0] ?? null)} />
         </label>
         {photo && <p className="selected-photo-name">Selected photo: {photo.name}</p>}
-        <div className="camera-choice"><button type="button" className="button-secondary" onClick={() => void openCamera()} disabled={cameraStarting || isActive}>Capture from camera</button>
+        <div className="camera-choice"><button type="button" className="button-secondary" onClick={() => void openCamera("enrollment")} disabled={cameraStarting || isActive}>Capture from camera</button>
           {photo && <button type="button" className="button-secondary" onClick={() => setPhoto(null)}>Remove selected photo</button>}</div>
-        {cameraVisible && <div className="employee-photo-camera">
-          <CameraPreview stream={stream} error={cameraError} isActive={isActive} videoRef={videoRef} className="kiosk-camera" />
-          <div className="kiosk-actions"><button type="button" disabled={!isActive || cameraStarting} onClick={() => void captureEmployeePhoto()}>Use this photo</button>
-            <button type="button" className="button-secondary" onClick={() => { stop(); setCameraVisible(false); }}>Cancel camera</button></div>
-        </div>}
         <button type="submit" disabled={employeeBusy || employeeLoading}>{employeeBusy ? "Creating employee…" : "Create employee"}</button>
       </form>
       <hr />
@@ -211,14 +215,9 @@ export default function AdminOperationsPanel({ adminPanelToken, onAuthorizationE
       <form className="admin-operation-form" onSubmit={submitReplacementPhoto}>
         <label>Employee{employeeSelect(photoEmployeeId, setPhotoEmployeeId)}</label>
         <label>New registered photo<input type="file" accept="image/jpeg,image/png" onChange={(event) => setReplacementPhoto(event.target.files?.[0] ?? null)} /></label>
-        <div className="camera-choice"><button type="button" className="button-secondary" onClick={() => void openCamera()} disabled={cameraStarting || isActive}>Capture from camera</button>
+        <div className="camera-choice"><button type="button" className="button-secondary" onClick={() => void openCamera("replacement")} disabled={cameraStarting || isActive}>Capture from camera</button>
           {replacementPhoto && <button type="button" className="button-secondary" onClick={() => setReplacementPhoto(null)}>Remove photo</button>}</div>
         {replacementPhoto && <p className="selected-photo-name">Selected photo: {replacementPhoto.name}</p>}
-        {cameraVisible && <div className="employee-photo-camera">
-          <CameraPreview stream={stream} error={cameraError} isActive={isActive} videoRef={videoRef} className="kiosk-camera" />
-          <div className="kiosk-actions"><button type="button" disabled={!isActive || cameraStarting} onClick={() => void captureEmployeePhoto().then(() => setReplacementPhoto(photo))}>Use this photo</button>
-            <button type="button" className="button-secondary" onClick={() => { stop(); setCameraVisible(false); }}>Cancel camera</button></div>
-        </div>}
         <button type="submit" disabled={photoBusy || employeeLoading || !photoEmployeeId || !replacementPhoto}>{photoBusy ? "Replacing photo…" : "Replace registered photo"}</button>
       </form>
     </section>}
@@ -239,6 +238,24 @@ export default function AdminOperationsPanel({ adminPanelToken, onAuthorizationE
         <span>{payroll.hoursWorked.toFixed(2)} hours × 40 = {payroll.totalAmount.toFixed(2)}</span>
       </div>}
     </section>}
+      </section>
+    </div>}
+    {cameraVisible && <div className="admin-camera-backdrop" onMouseDown={(event) => {
+      if (event.target === event.currentTarget && !cameraStarting) { stop(); setCameraVisible(false); }
+    }}>
+      <section className="admin-camera-modal panel" role="dialog" aria-modal="true" aria-labelledby="admin-camera-title">
+        <header className="admin-form-modal-header"><div><span className="eyebrow">FACE PHOTO</span><h2 id="admin-camera-title">Capture registered photo</h2></div>
+          <button type="button" className="button-secondary" disabled={cameraStarting} onClick={() => { stop(); setCameraVisible(false); }}>Close</button></header>
+        {cameraStarting && <p className="camera-starting-message" role="status">Starting camera… Keep this popup open.</p>}
+        <CameraPreview stream={stream} error={cameraError} isActive={isActive} videoRef={videoRef} className="admin-enrollment-camera" />
+        {cameraError && <p className="error-message" role="alert">{cameraError}</p>}
+        <div className="kiosk-actions">
+          {cameraError && <button type="button" disabled={cameraStarting} onClick={() => void openCamera(cameraTarget)}>Try camera again</button>}
+          <button type="button" disabled={!isActive || cameraStarting} onClick={() => void (cameraTarget === "enrollment" ? captureEmployeePhoto() : captureReplacementPhoto())}>
+            {cameraTarget === "enrollment" ? "Use this photo for new employee" : "Use this replacement photo"}
+          </button>
+          <button type="button" className="button-secondary" disabled={cameraStarting} onClick={() => { stop(); setCameraVisible(false); }}>Cancel</button>
+        </div>
       </section>
     </div>}
     <section className="panel admin-payroll-history"><h2>Recent saved payroll records</h2>

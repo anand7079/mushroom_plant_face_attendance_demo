@@ -106,9 +106,12 @@ export default function AdminPanelPage() {
   };
 
   const handleLogout = () => { logout(); navigate("/login", { replace: true }); };
+  const presentToday = today.filter((row) => Boolean(row.checkintime ?? row.checkInTime) && Boolean(row.checkouttime ?? row.checkOutTime)).length;
+  const incompleteToday = today.filter((row) => Boolean(row.checkintime ?? row.checkInTime) !== Boolean(row.checkouttime ?? row.checkOutTime)).length;
+  const monthHours = month.reduce((total, row) => total + Number(row.workinghours ?? row.workingHours ?? 0), 0);
 
   return <main className="admin-panel-page">
-    <header className="kiosk-header"><div><span className="eyebrow">MASHCOD ATTENDANCE</span><h1>Admin Panel</h1></div>
+    <header className="kiosk-header admin-dashboard-header"><div><span className="eyebrow">MASHCOD ATTENDANCE</span><h1>Admin Dashboard</h1><p>Manage today’s attendance, employees, reviews, and payroll.</p></div>
       <div className="admin-header-actions">
         <button type="button" onClick={() => setAdminAction("attendance")}>Mark attendance</button>
         <button type="button" onClick={() => setAdminAction("employee")}>Add employee / update photo</button>
@@ -125,7 +128,14 @@ export default function AdminPanelPage() {
       <button type="submit">Unlock admin panel</button>
     </form> : <>
       {error && <p className="error-message" role="alert">{error}</p>}
-      <section className="panel"><div className="section-heading"><h2>Today’s attendance</h2><button className="button-secondary" disabled={loading} onClick={() => void refresh()}>Refresh</button></div>
+      <section className="admin-summary-cards" aria-label="Attendance summary">
+        <article className="admin-summary-card"><span>Active employees</span><strong>{today.length}</strong><small>In your company</small></article>
+        <article className="admin-summary-card summary-green"><span>Complete today</span><strong>{presentToday}</strong><small>Check-in and check-out recorded</small></article>
+        <article className="admin-summary-card summary-amber"><span>Incomplete today</span><strong>{incompleteToday}</strong><small>Needs check-out or admin correction</small></article>
+        <article className="admin-summary-card summary-blue"><span>Pending review</span><strong>{pending.length}</strong><small>Failed attendance groups</small></article>
+      </section>
+      <div className="admin-dashboard-grid">
+      <section className="panel admin-dashboard-section"><div className="section-heading"><div><h2>Today’s attendance</h2><p>Daily check-in and check-out status</p></div><button className="button-secondary" disabled={loading} onClick={() => void refresh()}>Refresh</button></div>
         {today.length === 0 ? <p>No active employees found.</p> : <div className="table-scroll"><table><thead><tr><th>Employee</th><th>Check in</th><th>Check out</th><th>Day status</th></tr></thead><tbody>
           {today.map((row, i) => {
             const checkIn = row.checkintime ?? row.checkInTime;
@@ -139,7 +149,7 @@ export default function AdminPanelPage() {
         </tbody></table></div>}
       </section>
 
-      <section className="panel"><div className="section-heading"><div><h2>Pending attendance review ({pending.length})</h2><p>Refreshes automatically every 10 seconds.</p></div><button className="button-secondary" disabled={loading} onClick={() => void refresh()}>Refresh reviews</button></div>
+      <section className="panel admin-dashboard-section"><div className="section-heading"><div><h2>Pending attendance review ({pending.length})</h2><p>Refreshes automatically every 10 seconds.</p></div><button className="button-secondary" disabled={loading} onClick={() => void refresh()}>Refresh reviews</button></div>
         {pending.length === 0 ? <p>No failed attendance attempts are waiting for review.</p> : <div className="review-list">{pending.map((item) => <article className="review-card" key={item.id}>
           <div className="review-heading"><div><h3>{item.employeeName}</h3><p>{item.employeeCode} · {item.eventType.replace("_", " ")}{item.attemptCount > 1 ? ` · ${item.attemptCount} failed attempts` : ""}</p></div><div><strong>{item.eventDate}</strong><p>First attempt: {displayTime(item.eventTime)}</p></div></div>
           <div className="review-images"><figure><AuthenticatedImage src={item.enrolledPhotoUrl} alt={`Registered photo of ${item.employeeName}`} /><figcaption>Registered photo</figcaption></figure>
@@ -150,11 +160,12 @@ export default function AdminPanelPage() {
         <label>Review reason (optional)<input value={reviewReason} onChange={(e) => setReviewReason(e.target.value)} maxLength={500} placeholder="A default reason is recorded if left blank" /></label>
       </section>
 
-      <section className="panel"><h2>This month’s attendance and working hours</h2>
+      <section className="panel admin-dashboard-section"><div className="section-heading"><div><h2>This month</h2><p>{monthHours.toFixed(2)} completed working hours</p></div></div>
         <div className="table-scroll"><table><thead><tr><th>Employee</th><th>Check-in days</th><th>Check-out days</th><th>Working hours</th></tr></thead><tbody>
           {month.map((row, i) => <tr key={`${String(row.employeecode ?? row.employeeCode ?? i)}`}><td>{String(row.fullname ?? row.fullName ?? "Employee")} ({String(row.employeecode ?? row.employeeCode ?? "")})</td><td>{String(row.checkindays ?? row.checkInDays ?? 0)}</td><td>{String(row.checkoutdays ?? row.checkOutDays ?? 0)}</td><td>{Number(row.workinghours ?? row.workingHours ?? 0).toFixed(2)}</td></tr>)}
         </tbody></table></div>
       </section>
+      </div>
 
       <AdminOperationsPanel adminPanelToken={adminPanelToken} onAuthorizationExpired={onPanelAuthorizationExpired} onAttendanceChanged={refresh} action={adminAction} onClose={() => setAdminAction(null)} />
     </>}
