@@ -1,0 +1,36 @@
+BEGIN;
+
+-- Remove audit records tied to employee users, employees, or face profiles.
+DELETE FROM audit_logs
+WHERE actor_user_id IN (
+    SELECT id FROM app_users WHERE role = 'EMPLOYEE'
+)
+   OR entity_id IN (
+    SELECT id FROM employees
+)
+   OR entity_id IN (
+    SELECT id FROM face_profiles
+);
+
+-- Remove failed attendance attempts and their captured photos.
+DELETE FROM attendance_attempts;
+
+-- Remove attendance history.
+DELETE FROM attendance_events;
+
+-- Remove face embeddings and enrolled photos.
+DELETE FROM face_profiles;
+
+-- Remove employee records.
+DELETE FROM employees;
+
+-- Remove any legacy employee login sessions and accounts.
+DELETE FROM auth_sessions
+WHERE user_id IN (
+    SELECT id FROM app_users WHERE role = 'EMPLOYEE'
+);
+
+DELETE FROM app_users
+WHERE role = 'EMPLOYEE';
+
+COMMIT;

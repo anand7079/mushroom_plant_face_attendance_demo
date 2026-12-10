@@ -1,5 +1,5 @@
-import { useCallback, useState, type ReactNode } from "react";
-import { login as loginService } from "../services/authService";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { login as loginService, logoutKioskSession, restoreKioskSession } from "../services/authService";
 import { setAccessToken } from "./tokenStore";
 import { AuthContext } from "./authState";
 import { getApiErrorMessage } from "../services/apiClient";
@@ -10,9 +10,25 @@ interface AuthProviderProps {
 }
 
 export function AuthProvider({ children }: AuthProviderProps) {
-  // Access tokens are kept in memory only; a page reload starts unauthenticated.
-  const [status, setStatus] = useState<AuthStatus>("unauthenticated");
+  // The httpOnly kiosk refresh cookie restores the admin session after a page reload.
+  const [status, setStatus] = useState<AuthStatus>("loading");
   const [user, setUser] = useState<AuthUser | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    restoreKioskSession().then((response) => {
+      if (!active) return;
+      setAccessToken(response.accessToken);
+      setUser(response.user);
+      setStatus("authenticated");
+    }).catch(() => {
+      if (!active) return;
+      setAccessToken(null);
+      setUser(null);
+      setStatus("unauthenticated");
+    });
+    return () => { active = false; };
+  }, []);
 
   const loginWithCredentials = useCallback(
     async (request: LoginRequest): Promise<AuthUser> => {
@@ -39,6 +55,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
   );
 
   const logout = useCallback((): void => {
+    void logoutKioskSession().catch(() => undefined);
     setAccessToken(null);
     setUser(null);
     setStatus("unauthenticated");

@@ -116,7 +116,9 @@ export function useCamera(): [CameraState, CameraActions] {
         // Play video if ref is ready
         if (videoRef.current) {
           videoRef.current.srcObject = mediaStream;
-          await videoRef.current.play();
+          // A rejected play() does not mean getUserMedia permission failed. The
+          // preview component retries playback after React attaches its video node.
+          await videoRef.current.play().catch(() => undefined);
         }
         return true;
       } catch (err) {

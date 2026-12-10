@@ -4,10 +4,7 @@ import { useAuth } from "../auth/authState";
 import LoginForm from "../components/auth/LoginForm";
 import type { Role } from "../types/auth";
 
-const ROLE_LANDING: Record<Role, string> = {
-  ADMIN: "/admin",
-  EMPLOYEE: "/employee",
-};
+const ROLE_LANDING: Record<Role, string> = { ADMIN: "/kiosk", EMPLOYEE: "/kiosk" };
 
 export default function LoginPage() {
   const { status, user, loginWithCredentials } = useAuth();

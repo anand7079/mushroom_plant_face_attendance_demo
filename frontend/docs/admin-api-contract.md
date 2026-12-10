@@ -7,6 +7,9 @@ Verified against the Spring Boot backend (Java). All endpoints require `Authoriz
 | Feature | Method | Path | Request | Response | Role |
 |---------|--------|------|---------|----------|------|
 | Login | POST | `/api/v1/auth/login` | `{ email, password }` | `{ accessToken, tokenType, expiresIn, user }` | Public |
+| Refresh kiosk session | POST | `/api/v1/auth/refresh` | HttpOnly kiosk cookie | new access token and rotated cookie | Public |
+| Manual logout | POST | `/api/v1/auth/logout` | HttpOnly kiosk cookie | 204 and revoked session | Public |
+| Admin panel reauthentication | POST | `/api/v1/auth/reauth` | `{ email, password }` | `{ token, expiresInSeconds }` | ADMIN |
 | Current user | GET | `/api/v1/auth/me` | none | `{ id, email, role, companyId }` | Authenticated |
 | Health | GET | `/api/v1/health` | none | `{ status, application, database }` | PermitAll |
 
@@ -20,7 +23,6 @@ Verified against the Spring Boot backend (Java). All endpoints require `Authoriz
 | Update employee | PUT | `/api/v1/admin/employees/{employeeId}` | `UpdateEmployeeRequest` | `EmployeeResponse` | ADMIN |
 | Deactivate employee | PATCH | `/api/v1/admin/employees/{employeeId}/deactivate` | none | `EmployeeResponse` | ADMIN |
 | Activate employee | PATCH | `/api/v1/admin/employees/{employeeId}/activate` | none | `EmployeeResponse` | ADMIN |
-| Provision account | POST | `/api/v1/admin/employees/{employeeId}/account` | `ProvisionEmployeeAccountRequest` | `EmployeeAccountResponse` (201) | ADMIN |
 
 ### EmployeeSummaryResponse (list item)
 - `id` (UUID)
@@ -55,16 +57,25 @@ Verified against the Spring Boot backend (Java). All endpoints require `Authoriz
 - `designation` (string, optional, max 100)
 - `joiningDate` (date, optional)
 
-### ProvisionEmployeeAccountRequest
-- `email` (string, required, email format, max 180)
-- `password` (string, required, 8-72 chars)
+Employees do not receive individual login accounts in the shared-device kiosk flow. The configured admin account signs in and remains active until manual logout.
 
-### EmployeeAccountResponse (record)
-- `accountId` (UUID)
-- `employeeId` (UUID)
-- `email` (string)
-- `role` (string)
-- `status` (string)
+## Shared Attendance Kiosk
+
+All paths below require the signed-in ADMIN access token. Admin report/review paths also require the short-lived `X-Admin-Panel-Token` returned by `/api/v1/auth/reauth`.
+
+| Feature | Method | Path | Request / Response |
+|---------|--------|------|--------------------|
+| Kiosk employees | GET | `/api/v1/admin/kiosk/employees` | Employees with enrolled photo URL and today's action state |
+| Enrolled employee photo | GET | `/api/v1/admin/kiosk/employees/{employeeId}/photo` | Encrypted-at-rest image bytes |
+| Attendance state | GET | `/api/v1/attendance/kiosk/{employeeId}/state` | Check-in/out eligibility and times |
+| Submit attendance photo | POST | `/api/v1/attendance/kiosk/{employeeId}/capture` | multipart `file`, `idempotencyKey`; GPS is not used |
+| Today's attendance | GET | `/api/v1/attendance/kiosk/today` | Per-employee check-in and check-out summary |
+| Pending failed attempts | GET | `/api/v1/attendance/kiosk/reviews` | One grouped record per employee/workday/event type, with first attempt time, retry count, and both photo URLs |
+| Captured review photo | GET | `/api/v1/attendance/kiosk/reviews/{attemptId}/captured-photo` | Requires `X-Admin-Panel-Token` |
+| Accept/reject attempt | POST | `/api/v1/attendance/kiosk/reviews/{attemptId}/decision` | `{ accept, reason }`; requires panel token |
+| Monthly attendance | GET | `/api/v1/attendance/kiosk/month?year=YYYY&month=MM` | Check-in/out days and paired working hours; requires panel token |
+
+Demo timing currently allows a failed check-in retry for 2 minutes. After that, a new attempt is classified as check-out; after a successful check-in, check-out is available 2 minutes later. Failed check-outs retain a 20-minute retry window. These short values are intended for demo validation and should be reviewed before production. Accepting or rejecting a grouped review resolves every pending retry in that employee/workday/event group; approval records the first attempt's timestamp.
 
 ## Offices
 
@@ -121,7 +132,7 @@ No enrollment status list endpoint exists. Enrollment status is inferred from th
 - 503: face service unavailable
 
 ## Notes
-- No dedicated dashboard summary/count endpoint exists. Total/active employee counts are derived from paginated list `totalElements` and the `active` filter.
+- No dedicated employee dashboard count endpoint exists. Total/active employee counts are derived from paginated list `totalElements` and the `active` filter.
 - No enrollment status listing endpoint exists in this backend milestone.
 - All browser requests go to the Java backend; no direct calls to the Python face service.
 

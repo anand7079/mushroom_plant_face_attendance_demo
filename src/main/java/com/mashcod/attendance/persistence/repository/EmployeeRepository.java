@@ -35,5 +35,7 @@ public interface EmployeeRepository extends JpaRepository<Employee, UUID> {
 
     Page<Employee> findByCompanyIdAndStatusOrderByCreatedAtDesc(UUID companyId, String status, Pageable pageable);
 
+    java.util.List<Employee> findByCompanyIdAndStatusOrderByEmployeeCodeAsc(UUID companyId, String status);
+
     long countByCompanyIdAndStatus(UUID companyId, String status);
 }

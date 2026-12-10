@@ -16,6 +16,8 @@ import EmployeeDashboardPage from "../pages/employee/EmployeeDashboardPage";
 import AttendancePage from "../pages/employee/AttendancePage";
 import AttendanceHistoryPage from "../pages/employee/AttendanceHistoryPage";
 import EmployeeProfilePage from "../pages/employee/EmployeeProfilePage";
+import KioskPage from "../pages/KioskPage";
+import AdminPanelPage from "../pages/AdminPanelPage";
 
 export const router = createBrowserRouter([
   {
@@ -25,6 +27,14 @@ export const router = createBrowserRouter([
   {
     path: "/login",
     element: <LoginPage />,
+  },
+  {
+    path: "/kiosk",
+    element: <ProtectedRoute><RoleRoute roles={["ADMIN"]}><KioskPage /></RoleRoute></ProtectedRoute>,
+  },
+  {
+    path: "/admin-panel",
+    element: <ProtectedRoute><RoleRoute roles={["ADMIN"]}><AdminPanelPage /></RoleRoute></ProtectedRoute>,
   },
   {
     path: "/unauthorized",

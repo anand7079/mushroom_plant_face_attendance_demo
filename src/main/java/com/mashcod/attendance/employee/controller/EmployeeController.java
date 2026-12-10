@@ -4,8 +4,6 @@ import com.mashcod.attendance.employee.EmployeeService;
 import com.mashcod.attendance.employee.dto.CreateEmployeeRequest;
 import com.mashcod.attendance.employee.dto.EmployeeResponse;
 import com.mashcod.attendance.employee.dto.EmployeeSummaryResponse;
-import com.mashcod.attendance.employee.dto.EmployeeAccountResponse;
-import com.mashcod.attendance.employee.dto.ProvisionEmployeeAccountRequest;
 import com.mashcod.attendance.employee.dto.UpdateEmployeeRequest;
 import com.mashcod.attendance.security.user.CustomUserDetails;
 import io.swagger.v3.oas.annotations.Operation;
@@ -49,25 +47,6 @@ public class EmployeeController {
         UUID companyId = UUID.fromString(userDetails.getCompanyId());
         EmployeeResponse response = employeeService.createEmployee(
                 request, userDetails.getUsername(), companyId);
-        return ResponseEntity.status(HttpStatus.CREATED).body(response);
-    }
-
-    @Operation(summary = "Provision an employee login account", security = @SecurityRequirement(name = "bearerAuth"))
-    @ApiResponses({
-            @ApiResponse(responseCode = "201", description = "Employee account created and linked"),
-            @ApiResponse(responseCode = "400", description = "Validation failed or employee is inactive"),
-            @ApiResponse(responseCode = "403", description = "Forbidden - ADMIN required"),
-            @ApiResponse(responseCode = "404", description = "Employee not found"),
-            @ApiResponse(responseCode = "409", description = "Employee already has an account or email is in use")
-    })
-    @PostMapping("/{employeeId}/account")
-    public ResponseEntity<EmployeeAccountResponse> provisionEmployeeAccount(
-            @AuthenticationPrincipal CustomUserDetails userDetails,
-            @Parameter(description = "Employee UUID") @PathVariable UUID employeeId,
-            @Valid @RequestBody ProvisionEmployeeAccountRequest request) {
-        UUID companyId = UUID.fromString(userDetails.getCompanyId());
-        EmployeeAccountResponse response = employeeService.provisionEmployeeAccount(
-                employeeId, request, userDetails.getUsername(), companyId);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 

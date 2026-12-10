@@ -36,6 +36,12 @@ public class FaceProfile {
     @Column(name = "embedding_ciphertext", length = 4000)
     private String embeddingCiphertext;
 
+    @Column(name = "enrollment_photo_ciphertext", columnDefinition = "TEXT")
+    private String enrollmentPhotoCiphertext;
+
+    @Column(name = "enrollment_photo_content_type", length = 100, nullable = false)
+    private String enrollmentPhotoContentType;
+
     @Column(name = "encryption_key_version", length = 40, nullable = false)
     private String encryptionKeyVersion;
 

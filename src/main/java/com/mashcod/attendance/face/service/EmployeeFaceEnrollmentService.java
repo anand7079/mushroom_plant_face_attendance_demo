@@ -66,6 +66,8 @@ public class EmployeeFaceEnrollmentService {
             profile.setModelName(embedding.getModel());
             profile.setModelVersion(embedding.getModelVersion());
             profile.setEmbeddingCiphertext(ciphertext);
+            profile.setEnrollmentPhotoCiphertext(faceEncryptionService.encryptBytes(imageBytes));
+            profile.setEnrollmentPhotoContentType(safeContentType(contentType));
             profile.setEncryptionKeyVersion(faceEncryptionService.getKeyVersion());
             profile.setStatus("ACTIVE");
         } else {
@@ -75,6 +77,8 @@ public class EmployeeFaceEnrollmentService {
             profile.setModelName(embedding.getModel());
             profile.setModelVersion(embedding.getModelVersion());
             profile.setEmbeddingCiphertext(ciphertext);
+            profile.setEnrollmentPhotoCiphertext(faceEncryptionService.encryptBytes(imageBytes));
+            profile.setEnrollmentPhotoContentType(safeContentType(contentType));
             profile.setEncryptionKeyVersion(faceEncryptionService.getKeyVersion());
             profile.setStatus("ACTIVE");
         }
@@ -139,6 +143,11 @@ public class EmployeeFaceEnrollmentService {
                         "VALUES (gen_random_uuid(), ?, ?, ?, ?, ?, ?, ?::jsonb)",
                 companyId, actorUserId, action, entityType, entityId, reason, "{}"
         );
+    }
+
+    private String safeContentType(String contentType) {
+        return contentType != null && (contentType.equals("image/jpeg") || contentType.equals("image/png"))
+                ? contentType : "image/jpeg";
     }
 
     public record EnrollmentResult(
