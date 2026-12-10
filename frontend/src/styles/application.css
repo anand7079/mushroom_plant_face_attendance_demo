@@ -885,6 +885,12 @@ select:disabled {
 .review-times dt { color: #526175; font-size: .85rem; }
 .review-times dd { margin: .1rem 0 0; overflow-wrap: anywhere; }
 .review-actions { justify-content: flex-start; }
+.kiosk-modal-backdrop { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 1rem; overflow-y: auto; background: rgb(10 20 34 / 68%); backdrop-filter: blur(3px); }
+.kiosk-modal { width: min(720px, 100%); max-height: calc(100vh - 2rem); overflow-y: auto; margin: auto; padding: clamp(1rem, 3vw, 1.5rem); border-radius: 18px; background: white; box-shadow: 0 22px 70px rgb(0 0 0 / 35%); }
+.kiosk-modal .kiosk-camera, .kiosk-modal .kiosk-camera video { min-height: min(42vh, 360px); max-height: 48vh; }
+.kiosk-result-modal { width: min(620px, 100%); text-align: center; }
+.kiosk-result-modal .kiosk-selected { justify-content: center; text-align: left; }
+.kiosk-result-modal h2 { font-size: clamp(1.45rem, 4vw, 2rem); }
 @media (max-width: 680px) {
   .kiosk-page, .admin-panel-page { width: min(100% - 1rem, 580px); margin-top: .5rem; }
   .kiosk-header { align-items: flex-start; flex-direction: column; }
@@ -893,6 +899,9 @@ select:disabled {
   .kiosk-employee-card { min-height: 210px; padding: .7rem; }
   .kiosk-photo { width: min(100%, 130px); height: 130px; }
   .kiosk-camera, .kiosk-camera video { min-height: 220px; }
+  .kiosk-modal-backdrop { padding: .5rem; }
+  .kiosk-modal { max-height: calc(100vh - 1rem); padding: .9rem; }
+  .kiosk-modal .kiosk-camera, .kiosk-modal .kiosk-camera video { min-height: 34vh; max-height: 42vh; }
   .review-images img, .review-images .photo-placeholder { height: 170px; }
   .review-times { grid-template-columns: 1fr; }
 }

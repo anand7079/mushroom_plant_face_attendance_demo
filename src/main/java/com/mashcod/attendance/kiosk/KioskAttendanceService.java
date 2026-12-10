@@ -278,24 +278,45 @@ public class KioskAttendanceService {
     public List<java.util.Map<String, Object>> monthly(UUID companyId, int year, int month) {
         ZoneId zone = zoneFor(companyId);
         LocalDate first = LocalDate.of(year, month, 1);
-        Window window = window(first, zone);
+        OffsetDateTime start = first.atStartOfDay(zone).toOffsetDateTime();
         OffsetDateTime end = first.plusMonths(1).atStartOfDay(zone).toOffsetDateTime();
-        return jdbc.queryForList("""
-                WITH paired AS (
-                    SELECT employee_id, (event_time AT TIME ZONE ?)::date AS work_date,
-                           MIN(event_time) FILTER (WHERE event_type='CHECK_IN') AS in_time,
-                           MAX(event_time) FILTER (WHERE event_type='CHECK_OUT') AS out_time
-                    FROM attendance_events WHERE company_id=? AND event_time >= ? AND event_time < ?
-                    GROUP BY employee_id, (event_time AT TIME ZONE ?)::date
-                )
-                SELECT e.employee_code AS "employeeCode", e.full_name AS "fullName",
-                       COUNT(p.in_time) AS "checkInDays", COUNT(p.out_time) AS "checkOutDays",
-                       COALESCE(SUM(EXTRACT(EPOCH FROM (p.out_time-p.in_time)) / 3600)
-                         FILTER (WHERE p.in_time IS NOT NULL AND p.out_time IS NOT NULL), 0) AS "workingHours"
-                FROM employees e LEFT JOIN paired p ON p.employee_id=e.id
-                WHERE e.company_id=? AND e.status='ACTIVE'
-                GROUP BY e.id, e.employee_code, e.full_name ORDER BY e.employee_code
-                """, zone.getId(), companyId, window.start(), end, zone.getId(), companyId);
+        List<AttendanceEvent> monthEvents = events
+                .findByCompanyIdAndEventTimeGreaterThanEqualAndEventTimeLessThanOrderByEventTimeAsc(
+                        companyId, start, end);
+        java.util.Map<UUID, java.util.Map<LocalDate, List<AttendanceEvent>>> byEmployeeAndDay = new java.util.HashMap<>();
+        for (AttendanceEvent event : monthEvents) {
+            LocalDate workDate = event.getEventTime().atZoneSameInstant(zone).toLocalDate();
+            byEmployeeAndDay.computeIfAbsent(event.getEmployeeId(), ignored -> new java.util.HashMap<>())
+                    .computeIfAbsent(workDate, ignored -> new ArrayList<>()).add(event);
+        }
+
+        List<java.util.Map<String, Object>> summaries = new ArrayList<>();
+        for (Employee employee : employees.findByCompanyIdAndStatusOrderByEmployeeCodeAsc(companyId, "ACTIVE")) {
+            java.util.Map<LocalDate, List<AttendanceEvent>> employeeDays =
+                    byEmployeeAndDay.getOrDefault(employee.getId(), java.util.Map.of());
+            long checkInDays = 0;
+            long checkOutDays = 0;
+            double workingHours = 0;
+            for (List<AttendanceEvent> dayEvents : employeeDays.values()) {
+                OffsetDateTime checkIn = dayEvents.stream().filter(e -> CHECK_IN.equals(e.getEventType()))
+                        .map(AttendanceEvent::getEventTime).min(OffsetDateTime::compareTo).orElse(null);
+                OffsetDateTime checkOut = dayEvents.stream().filter(e -> CHECK_OUT.equals(e.getEventType()))
+                        .map(AttendanceEvent::getEventTime).max(OffsetDateTime::compareTo).orElse(null);
+                if (checkIn != null) checkInDays++;
+                if (checkOut != null) checkOutDays++;
+                if (checkIn != null && checkOut != null && checkOut.isAfter(checkIn)) {
+                    workingHours += java.time.Duration.between(checkIn, checkOut).toMillis() / 3_600_000.0;
+                }
+            }
+            java.util.Map<String, Object> summary = new java.util.LinkedHashMap<>();
+            summary.put("employeeCode", employee.getEmployeeCode());
+            summary.put("fullName", employee.getFullName());
+            summary.put("checkInDays", checkInDays);
+            summary.put("checkOutDays", checkOutDays);
+            summary.put("workingHours", workingHours);
+            summaries.add(summary);
+        }
+        return summaries;
     }
 
     private Action nextAction(UUID companyId, UUID employeeId, Window window, OffsetDateTime now) {

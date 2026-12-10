@@ -45,10 +45,14 @@ export default function AdminPanelPage() {
   useEffect(() => {
     if (!adminPanelToken) return;
     let active = true;
-    void loadReports(adminPanelToken).then(([todayData, pendingData, monthData]) => {
-      if (active) { setToday(todayData); setPending(pendingData); setMonth(monthData); }
-    }).catch(() => { if (active) setError("Could not load attendance reports. Check the backend logs and try again."); });
-    return () => { active = false; };
+    const load = () => {
+      void loadReports(adminPanelToken).then(([todayData, pendingData, monthData]) => {
+        if (active) { setToday(todayData); setPending(pendingData); setMonth(monthData); }
+      }).catch(() => { if (active) setError("Could not load attendance reports. Check the backend logs and try again."); });
+    };
+    load();
+    const timer = window.setInterval(load, 10_000);
+    return () => { active = false; window.clearInterval(timer); };
   }, [adminPanelToken, loadReports]);
 
   const unlock = async (event: React.FormEvent) => {
@@ -89,7 +93,7 @@ export default function AdminPanelPage() {
         </tbody></table></div>}
       </section>
 
-      <section className="panel"><h2>Pending attendance review ({pending.length})</h2>
+      <section className="panel"><div className="section-heading"><div><h2>Pending attendance review ({pending.length})</h2><p>Refreshes automatically every 10 seconds.</p></div><button className="button-secondary" disabled={loading} onClick={() => void refresh()}>Refresh reviews</button></div>
         {pending.length === 0 ? <p>No failed attendance attempts are waiting for review.</p> : <div className="review-list">{pending.map((item) => <article className="review-card" key={item.id}>
           <div className="review-heading"><div><h3>{item.employeeName}</h3><p>{item.employeeCode} · {item.eventType.replace("_", " ")}</p></div><div><strong>{item.eventDate}</strong><p>{displayTime(item.eventTime)}</p></div></div>
           <div className="review-images"><figure><AuthenticatedImage src={item.enrolledPhotoUrl} alt={`Registered photo of ${item.employeeName}`} /><figcaption>Registered photo</figcaption></figure>

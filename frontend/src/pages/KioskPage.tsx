@@ -15,9 +15,21 @@ export default function KioskPage() {
   const [result, setResult] = useState<KioskAttendanceResult | null>(null);
   const [loadingEmployees, setLoadingEmployees] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [cameraStarting, setCameraStarting] = useState(false);
   const [clock, setClock] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [{ stream, error: cameraError, isActive, videoRef }, { start, stop, capture }] = useCamera();
+
+  const openCamera = useCallback(async () => {
+    if (cameraStarting || isActive) return;
+    setCameraStarting(true);
+    try { await start("user"); }
+    finally { setCameraStarting(false); }
+  }, [cameraStarting, isActive, start]);
+
+  const closeCapture = useCallback(() => {
+    stop(); setSelected(null); setResult(null); setError(null); setCameraStarting(false);
+  }, [stop]);
 
   const refreshEmployees = useCallback(async () => {
     setLoadingEmployees(true);
@@ -40,6 +52,20 @@ export default function KioskPage() {
     return () => window.clearInterval(timer);
   }, [result]);
 
+  useEffect(() => {
+    if (!selected) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !busy) closeCapture();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [selected, busy, closeCapture]);
+
   const selectEmployee = async (employee: KioskEmployee) => {
     setError(null);
     setResult(null);
@@ -55,7 +81,7 @@ export default function KioskPage() {
       setSelected({ ...employee, nextEventType: state.nextEventType, eligibleAt: state.eligibleAt,
         checkInTime: state.checkInTime, checkOutTime: state.checkOutTime, captureAllowed: state.captureAllowed,
         attendanceState: state.state, dayComplete: state.state === "DAY_COMPLETE" });
-      if (!(await start("user"))) setError("Allow camera access to take the attendance photo.");
+      await openCamera();
     } catch { setError("Unable to check this employee's attendance eligibility."); }
   };
 
@@ -76,7 +102,6 @@ export default function KioskPage() {
     } finally { setBusy(false); }
   };
 
-  const closeCapture = () => { stop(); setSelected(null); setResult(null); setError(null); };
   const handleLogout = () => { logout(); navigate("/login", { replace: true }); };
 
   return (
@@ -109,27 +134,30 @@ export default function KioskPage() {
           ))}
         </section>}
 
-      {selected && !result && <section className="kiosk-capture panel" aria-label="Camera attendance capture">
-        <div className="kiosk-selected"><AuthenticatedImage src={selected.enrolledPhotoUrl} alt={`Enrolled photo of ${selected.fullName}`} className="kiosk-selected-photo" />
-          <div><h2>{selected.fullName}</h2><p>{selected.employeeCode} · {selected.nextEventType === "CHECK_IN" ? "Check in" : "Check out"}</p></div></div>
-        <CameraPreview stream={stream} error={cameraError} isActive={isActive} videoRef={videoRef} className="kiosk-camera" />
-        <div className="kiosk-actions">
-          {!isActive && !busy && <button type="button" onClick={() => void start("user")}>Open camera</button>}
-          <button type="button" disabled={!isActive || busy} onClick={() => void submit()}>{busy ? "Verifying…" : "Take attendance photo"}</button>
-          <button type="button" className="button-secondary" disabled={busy} onClick={closeCapture}>Cancel</button>
-        </div>
-      </section>}
-
-      {selected && result && <section className={`kiosk-result ${result.status === "VERIFIED" ? "kiosk-result-success" : result.status === "PENDING_REVIEW" ? "kiosk-result-failed" : "kiosk-result-wait"}`} role="status">
-        <div className="kiosk-result-icon" aria-hidden="true">{result.status === "VERIFIED" ? "✓" : result.status === "PENDING_REVIEW" ? "×" : "⌛"}</div>
-        <h2>{result.status === "VERIFIED" ? `${result.eventType === "CHECK_IN" ? "Check in" : "Check out"} recorded` : result.status === "PENDING_REVIEW" ? "Verification failed" : result.status.replaceAll("_", " ")}</h2>
-        <p>{result.status === "VERIFIED" ? "Attendance recorded successfully." : result.status === "PENDING_REVIEW" ? `This attempt has been sent to the administrator for review. Retry before ${result.retryUntil ? new Date(result.retryUntil).toLocaleTimeString() : "the 20-minute window ends"}.` : result.reasonCode === "TOO_EARLY" || result.status === "RETRY_WINDOW_CLOSED" ? `Next action available ${result.eligibleAt ? new Date(result.eligibleAt).toLocaleString() : "later"}.` : result.reasonCode || "Please ask the administrator."}</p>
-        <div className="kiosk-actions">
-          {result.status === "PENDING_REVIEW" && result.retryUntil && clock < new Date(result.retryUntil).getTime() && <button type="button" onClick={() => { setResult(null); void start("user"); }}>Try again</button>}
-          {result.status === "PENDING_REVIEW" && result.retryUntil && clock >= new Date(result.retryUntil).getTime() && <p>Retry window closed. The administrator will review this attempt.</p>}
-          <button type="button" className="button-secondary" onClick={closeCapture}>Back to employees</button>
-        </div>
-      </section>}
+      {selected && <div className="kiosk-modal-backdrop">
+        <section className={`kiosk-modal ${result ? "kiosk-result-modal" : "kiosk-capture"} ${result ? result.status === "VERIFIED" ? "kiosk-result-success" : result.status === "PENDING_REVIEW" ? "kiosk-result-failed" : "kiosk-result-wait" : "panel"}`}
+          role="dialog" aria-modal="true" aria-labelledby="kiosk-modal-title">
+          <div className="kiosk-selected"><AuthenticatedImage src={selected.enrolledPhotoUrl} alt={`Enrolled photo of ${selected.fullName}`} className="kiosk-selected-photo" />
+            <div><h2 id="kiosk-modal-title">{selected.fullName}</h2><p>{selected.employeeCode} · {result?.eventType ?? selected.nextEventType}</p></div></div>
+          {!result ? <>
+            <CameraPreview stream={stream} error={cameraError} isActive={isActive} videoRef={videoRef} className="kiosk-camera" />
+            <div className="kiosk-actions">
+              {!isActive && !busy && <button type="button" disabled={cameraStarting} onClick={() => void openCamera()}>{cameraStarting ? "Starting camera…" : cameraError ? "Try camera again" : "Open camera"}</button>}
+              <button type="button" disabled={!isActive || busy || cameraStarting} onClick={() => void submit()}>{busy ? "Verifying…" : "Take attendance photo"}</button>
+              <button type="button" className="button-secondary" disabled={busy} onClick={closeCapture}>Cancel</button>
+            </div>
+          </> : <div role="status">
+            <div className="kiosk-result-icon" aria-hidden="true">{result.status === "VERIFIED" ? "✓" : result.status === "PENDING_REVIEW" ? "×" : "⌛"}</div>
+            <h2>{result.status === "VERIFIED" ? `${result.eventType === "CHECK_IN" ? "Check in" : "Check out"} recorded` : result.status === "PENDING_REVIEW" ? "Verification failed" : result.status.replaceAll("_", " ")}</h2>
+            <p>{result.status === "VERIFIED" ? "Attendance recorded successfully." : result.status === "PENDING_REVIEW" ? `This attempt has been sent to the administrator for review. Retry before ${result.retryUntil ? new Date(result.retryUntil).toLocaleTimeString() : "the 20-minute window ends"}.` : result.reasonCode === "TOO_EARLY" || result.status === "RETRY_WINDOW_CLOSED" ? `Next action available ${result.eligibleAt ? new Date(result.eligibleAt).toLocaleString() : "later"}.` : result.reasonCode || "Please ask the administrator."}</p>
+            <div className="kiosk-actions">
+              {result.status === "PENDING_REVIEW" && result.retryUntil && clock < new Date(result.retryUntil).getTime() && <button type="button" onClick={() => { setResult(null); void openCamera(); }}>Try again</button>}
+              {result.status === "PENDING_REVIEW" && result.retryUntil && clock >= new Date(result.retryUntil).getTime() && <p>Retry window closed. The administrator will review this attempt.</p>}
+              <button type="button" className="button-secondary" onClick={closeCapture}>Back to employees</button>
+            </div>
+          </div>}
+        </section>
+      </div>}
     </main>
   );
 }
