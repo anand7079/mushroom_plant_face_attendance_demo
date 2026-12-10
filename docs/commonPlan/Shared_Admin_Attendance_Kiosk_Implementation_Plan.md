@@ -180,5 +180,7 @@ Implement in this order: contracts and data policy → Java schema/domain/auth A
 - Frontend verification: `npm run lint` and `npm run build` pass. Java verification: `mvn -DskipTests compile` passes. Automated tests and browser/camera end-to-end checks were not run.
 - Existing active face profiles have no stored enrollment image. Re-enroll those employees once after applying the migrations so their photo tiles appear.
 - The Python service was left unchanged; Java reuses its current liveness, embedding, and comparison endpoints. Liveness remains a demo heuristic and is not proof of a live person.
+- Current demo timing has been shortened to a 2-minute check-in retry window and 2-minute check-out delay after a successful check-in; failed check-outs keep their 20-minute retry window. Review these demo intervals before production.
+- The captured-photo review URL is `/api/v1/attendance/kiosk/reviews/{attemptId}/captured-photo` and requires the reauthenticated admin-panel token.
 - A photo retention/deletion period still needs to be selected before production use; captured and enrollment images are encrypted at rest and private behind admin authorization in the meantime.
 

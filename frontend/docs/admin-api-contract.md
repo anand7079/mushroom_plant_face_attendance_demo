@@ -75,7 +75,7 @@ All paths below require the signed-in ADMIN access token. Admin report/review pa
 | Accept/reject attempt | POST | `/api/v1/attendance/kiosk/reviews/{attemptId}/decision` | `{ accept, reason }`; requires panel token |
 | Monthly attendance | GET | `/api/v1/attendance/kiosk/month?year=YYYY&month=MM` | Check-in/out days and paired working hours; requires panel token |
 
-Failed attempts may be retried for 20 minutes from the first attempt for that action. Check-out becomes available after three hours from a successful check-in, or from the first failed check-in if that check-in remains unresolved.
+Demo timing currently allows a failed check-in retry for 2 minutes. After that, a new attempt is classified as check-out; after a successful check-in, check-out is available 2 minutes later. Failed check-outs retain a 20-minute retry window. These short values are intended for demo validation and should be reviewed before production.
 
 ## Offices
 

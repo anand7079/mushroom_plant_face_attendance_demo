@@ -39,8 +39,10 @@ public class KioskAttendanceService {
     private static final String CHECK_IN = "CHECK_IN";
     private static final String CHECK_OUT = "CHECK_OUT";
     private static final String PENDING = "PENDING_REVIEW";
-    private static final int RETRY_MINUTES = 20;
-    private static final int CHECK_OUT_DELAY_HOURS = 3;
+    // Short intervals are for the current demo; review before production rollout.
+    private static final int CHECK_IN_RETRY_MINUTES = 2;
+    private static final int CHECK_OUT_RETRY_MINUTES = 20;
+    private static final int CHECK_OUT_DELAY_MINUTES = 2;
 
     private final EmployeeRepository employees;
     private final FaceProfileRepository faceProfiles;
@@ -142,7 +144,8 @@ public class KioskAttendanceService {
             attempts.save(attempt);
             List<AttendanceAttempt> sameType = attempts.findByCompanyIdAndEmployeeIdAndWorkDateAndEventTypeAndStatusOrderByEventTimeAsc(
                     companyId, employeeId, workDate, action.eventType(), PENDING);
-            OffsetDateTime retryUntil = sameType.get(0).getEventTime().plusMinutes(RETRY_MINUTES);
+            OffsetDateTime retryUntil = sameType.get(0).getEventTime()
+                    .plusMinutes(retryWindowMinutes(action.eventType()));
             return new AttendanceResult("PENDING_REVIEW", action.eventType(), match, similarity, null, retryUntil, now,
                     reason, true);
         }
@@ -192,7 +195,7 @@ public class KioskAttendanceService {
             result.add(new PendingReview(attempt.getId(), employee.getId(), employee.getEmployeeCode(), employee.getFullName(),
                     attempt.getEventType(), attempt.getWorkDate(), attempt.getEventTime(), attempt.getReasonCode(),
                     attempt.getFaceMatch(), attempt.getFaceMatchScore(), in, out,
-                    "/api/v1/admin/attendance/reviews/" + attempt.getId() + "/captured-photo",
+                    "/api/v1/attendance/kiosk/reviews/" + attempt.getId() + "/captured-photo",
                     "/api/v1/admin/kiosk/employees/" + employee.getId() + "/photo"));
         }
         return result;
@@ -327,13 +330,14 @@ public class KioskAttendanceService {
         if (checkOut != null) return new Action(CHECK_OUT, false, "DAY_COMPLETE", null, "Attendance is complete for today");
 
         if (checkIn != null) {
-            OffsetDateTime eligible = checkIn.getEventTime().plusHours(CHECK_OUT_DELAY_HOURS);
-            if (now.isBefore(eligible)) return new Action(CHECK_OUT, false, "TOO_EARLY", eligible, "Check-out is available after the three-hour interval");
+            OffsetDateTime eligible = checkIn.getEventTime().plusMinutes(CHECK_OUT_DELAY_MINUTES);
+            if (now.isBefore(eligible)) return new Action(CHECK_OUT, false, "TOO_EARLY", eligible, "Check-out is available two minutes after check-in");
             List<AttendanceAttempt> outAttempts = attempts.findByCompanyIdAndEmployeeIdAndWorkDateOrderByEventTimeAsc(
                     companyId, employeeId, window.date()).stream().filter(a -> CHECK_OUT.equals(a.getEventType())).toList();
             if (!outAttempts.isEmpty()) {
                 AttendanceAttempt firstOut = outAttempts.get(0);
-                boolean existingOutRetryOpen = PENDING.equals(firstOut.getStatus()) && !now.isAfter(firstOut.getEventTime().plusMinutes(RETRY_MINUTES));
+                boolean existingOutRetryOpen = PENDING.equals(firstOut.getStatus())
+                        && now.isBefore(firstOut.getEventTime().plusMinutes(CHECK_OUT_RETRY_MINUTES));
                 if (!existingOutRetryOpen) return new Action(CHECK_OUT, false, "REVIEW_PENDING", null, "Check-out retry window has closed; ask the administrator to review");
             }
             return new Action(CHECK_OUT, true, "READY", null, null);
@@ -344,15 +348,17 @@ public class KioskAttendanceService {
         List<AttendanceAttempt> inAttempts = allAttempts.stream().filter(a -> CHECK_IN.equals(a.getEventType())).toList();
         if (inAttempts.isEmpty()) return new Action(CHECK_IN, true, "READY", null, null);
         OffsetDateTime first = inAttempts.get(0).getEventTime();
-        boolean retryOpen = PENDING.equals(inAttempts.get(0).getStatus()) && !now.isAfter(first.plusMinutes(RETRY_MINUTES));
-        if (retryOpen) return new Action(CHECK_IN, true, "RETRY_WINDOW", first.plusMinutes(RETRY_MINUTES), null);
-        OffsetDateTime outEligible = first.plusHours(CHECK_OUT_DELAY_HOURS);
+        boolean retryOpen = PENDING.equals(inAttempts.get(0).getStatus())
+                && now.isBefore(first.plusMinutes(CHECK_IN_RETRY_MINUTES));
+        if (retryOpen) return new Action(CHECK_IN, true, "RETRY_WINDOW", first.plusMinutes(CHECK_IN_RETRY_MINUTES), null);
+        OffsetDateTime outEligible = first.plusMinutes(CHECK_OUT_DELAY_MINUTES);
         if (now.isBefore(outEligible)) return new Action(CHECK_IN, false, "RETRY_WINDOW_CLOSED", outEligible,
-                "The check-in retry window is closed; check-out becomes available after three hours from the first attempt");
+                "The two-minute check-in retry window is closed; check-out becomes available two minutes after the first attempt");
         List<AttendanceAttempt> outAttempts = allAttempts.stream().filter(a -> CHECK_OUT.equals(a.getEventType())).toList();
         if (!outAttempts.isEmpty()) {
             AttendanceAttempt firstOut = outAttempts.get(0);
-            boolean pendingOutRetryOpen = PENDING.equals(firstOut.getStatus()) && !now.isAfter(firstOut.getEventTime().plusMinutes(RETRY_MINUTES));
+            boolean pendingOutRetryOpen = PENDING.equals(firstOut.getStatus())
+                    && now.isBefore(firstOut.getEventTime().plusMinutes(CHECK_OUT_RETRY_MINUTES));
             if (!pendingOutRetryOpen) return new Action(CHECK_OUT, false, "REVIEW_PENDING", null, "Check-out retry window has closed; ask the administrator to review");
         }
         return new Action(CHECK_OUT, true, "READY", null, null);
@@ -384,6 +390,10 @@ public class KioskAttendanceService {
 
     private BigDecimal score(Double value) {
         return value == null ? null : BigDecimal.valueOf(value).setScale(5, RoundingMode.HALF_UP);
+    }
+
+    private int retryWindowMinutes(String eventType) {
+        return CHECK_IN.equals(eventType) ? CHECK_IN_RETRY_MINUTES : CHECK_OUT_RETRY_MINUTES;
     }
 
     private String safeContentType(String value) {
