@@ -1,0 +1,6 @@
+BEGIN;
+
+DELETE FROM attendance_attempts;
+DELETE FROM attendance_events;
+
+COMMIT;
