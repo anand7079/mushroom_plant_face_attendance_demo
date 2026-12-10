@@ -885,6 +885,26 @@ select:disabled {
 .review-times dt { color: #526175; font-size: .85rem; }
 .review-times dd { margin: .1rem 0 0; overflow-wrap: anywhere; }
 .review-actions { justify-content: flex-start; }
+.admin-operations { display: grid; gap: 1.25rem; }
+.admin-header-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: .65rem; }
+.admin-form-backdrop { position: fixed; inset: 0; z-index: 1100; display: grid; place-items: center; padding: 1rem; overflow-y: auto; background: rgb(10 20 34 / 68%); backdrop-filter: blur(3px); }
+.admin-form-modal { width: min(760px, 100%); max-height: calc(100vh - 2rem); overflow-y: auto; padding: clamp(1rem, 3vw, 1.6rem); box-shadow: 0 22px 70px rgb(0 0 0 / 35%); }
+.admin-form-modal-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
+.admin-form-modal-header h2 { margin: .15rem 0; }
+.admin-form-modal > section > h2 { margin-top: .3rem; }
+.admin-form-modal hr { margin: 1.5rem 0; border: 0; border-top: 1px solid #dce4ed; }
+.admin-payroll-history { margin-top: 1.25rem; }
+.admin-operation-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; align-items: end; }
+.admin-operation-form label { display: grid; gap: .4rem; }
+.admin-operation-form input, .admin-operation-form select { min-width: 0; width: 100%; }
+.admin-operation-form > button[type="submit"] { justify-self: start; }
+.camera-choice { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; }
+.selected-photo-name, .rate-note { margin: 0; color: #526175; }
+.employee-photo-camera { grid-column: 1 / -1; }
+.employee-photo-camera .camera-preview, .employee-photo-camera video { min-height: 260px; max-height: 45vh; }
+.success-message { padding: .8rem 1rem; border: 1px solid #7dc49b; border-radius: 8px; color: #14532d; background: #effaf2; }
+.payroll-result { display: grid; gap: .35rem; margin: 1rem 0; padding: 1rem; border-radius: 10px; background: #effaf2; color: #14532d; }
+.admin-operations h3 { margin: 1.5rem 0 .6rem; }
 .kiosk-modal-backdrop { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 1rem; overflow-y: auto; background: rgb(10 20 34 / 68%); backdrop-filter: blur(3px); }
 .kiosk-modal { width: min(720px, 100%); max-height: calc(100vh - 2rem); overflow-y: auto; margin: auto; padding: clamp(1rem, 3vw, 1.5rem); border-radius: 18px; background: white; box-shadow: 0 22px 70px rgb(0 0 0 / 35%); }
 .kiosk-modal .kiosk-camera, .kiosk-modal .kiosk-camera video { min-height: min(42vh, 360px); max-height: 48vh; }
@@ -904,4 +924,9 @@ select:disabled {
   .kiosk-modal .kiosk-camera, .kiosk-modal .kiosk-camera video { min-height: 34vh; max-height: 42vh; }
   .review-images img, .review-images .photo-placeholder { height: 170px; }
   .review-times { grid-template-columns: 1fr; }
+  .admin-operation-form { grid-template-columns: 1fr; }
+  .admin-header-actions { justify-content: flex-start; }
+  .admin-form-backdrop { padding: .5rem; }
+  .admin-form-modal { max-height: calc(100vh - 1rem); padding: .9rem; }
+  .employee-photo-camera .camera-preview, .employee-photo-camera video { min-height: 210px; }
 }

@@ -1,0 +1,250 @@
+import { useEffect, useState, type FormEvent } from "react";
+import axios from "axios";
+import CameraPreview from "../attendance/CameraPreview";
+import { useCamera } from "../../hooks/useCamera";
+import { getApiErrorMessage } from "../../services/apiClient";
+import {
+  createKioskEmployee,
+  generatePayroll,
+  getEmployeeOptions,
+  listPayrollRecords,
+  markManualAttendance,
+  replaceEmployeePhoto,
+  type EmployeeOption,
+  type PayrollRecord,
+} from "../../services/kioskService";
+import { blobToFile } from "../../types/capture";
+
+interface Props {
+  adminPanelToken: string;
+  onAuthorizationExpired: () => void;
+  onAttendanceChanged: () => Promise<void>;
+  action: "attendance" | "employee" | "payroll" | null;
+  onClose: () => void;
+}
+
+const localDate = () => {
+  const now = new Date();
+  const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000);
+  return local.toISOString().slice(0, 10);
+};
+
+function apiError(error: unknown, fallback: string, onExpired: () => void): string {
+  if (axios.isAxiosError(error) && error.response?.status === 403) {
+    onExpired();
+    return "Admin panel authorization expired. Enter the admin credentials again.";
+  }
+  return getApiErrorMessage(error, fallback);
+}
+
+export default function AdminOperationsPanel({ adminPanelToken, onAuthorizationExpired, onAttendanceChanged, action, onClose }: Props) {
+  const [employees, setEmployees] = useState<EmployeeOption[]>([]);
+  const [employeeLoading, setEmployeeLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+  const [employeeBusy, setEmployeeBusy] = useState(false);
+  const [employeeForm, setEmployeeForm] = useState({ employeeCode: "", fullName: "", department: "", designation: "", joiningDate: "" });
+  const [photo, setPhoto] = useState<File | null>(null);
+  const [cameraStarting, setCameraStarting] = useState(false);
+  const [cameraVisible, setCameraVisible] = useState(false);
+  const [{ stream, error: cameraError, isActive, videoRef }, { start, stop, capture }] = useCamera();
+  const [manualEmployeeId, setManualEmployeeId] = useState("");
+  const [manualDate, setManualDate] = useState(localDate);
+  const [manualIn, setManualIn] = useState("");
+  const [manualOut, setManualOut] = useState("");
+  const [manualBusy, setManualBusy] = useState(false);
+  const [payrollEmployeeId, setPayrollEmployeeId] = useState("");
+  const [dateFrom, setDateFrom] = useState(localDate);
+  const [dateTo, setDateTo] = useState(localDate);
+  const [payrollBusy, setPayrollBusy] = useState(false);
+  const [payroll, setPayroll] = useState<PayrollRecord | null>(null);
+  const [payrollRecords, setPayrollRecords] = useState<PayrollRecord[]>([]);
+  const [photoEmployeeId, setPhotoEmployeeId] = useState("");
+  const [replacementPhoto, setReplacementPhoto] = useState<File | null>(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([getEmployeeOptions(adminPanelToken), listPayrollRecords(adminPanelToken)])
+      .then(([options, records]) => {
+        if (active) { setEmployees(options); setPayrollRecords(records); }
+      })
+      .catch((cause) => { if (active) setError(apiError(cause, "Could not load employee or payroll lists.", onAuthorizationExpired)); })
+      .finally(() => { if (active) setEmployeeLoading(false); });
+    return () => { active = false; };
+  }, [adminPanelToken, onAuthorizationExpired]);
+
+  useEffect(() => () => stop(), [stop]);
+
+  const openCamera = async () => {
+    setError(null); setCameraStarting(true); setCameraVisible(true);
+    const ok = await start("user");
+    setCameraStarting(false);
+    if (!ok) setError(cameraError ?? "Could not open the camera. Check browser camera permission.");
+  };
+
+  const captureEmployeePhoto = async () => {
+    const blob = await capture();
+    if (!blob) { setError("Camera is not ready yet. Wait for the preview and try again."); return; }
+    setPhoto(blobToFile(blob, `employee-enrollment-${Date.now()}.jpg`));
+    stop(); setCameraVisible(false);
+  };
+
+  const chooseUpload = (file: File | null) => {
+    stop(); setCameraVisible(false); setPhoto(file);
+  };
+
+  const submitEmployee = async (event: FormEvent) => {
+    event.preventDefault(); setError(null); setSuccess(null); setEmployeeBusy(true);
+    try {
+      const result = await createKioskEmployee({
+        employeeCode: employeeForm.employeeCode.trim(), fullName: employeeForm.fullName.trim(),
+        department: employeeForm.department.trim() || undefined,
+        designation: employeeForm.designation.trim() || undefined,
+        joiningDate: employeeForm.joiningDate || undefined,
+      }, photo, adminPanelToken);
+      const updatedEmployees = await getEmployeeOptions(adminPanelToken);
+      setEmployeeForm({ employeeCode: "", fullName: "", department: "", designation: "", joiningDate: "" });
+      setPhoto(null);
+      setEmployees(updatedEmployees);
+      setSuccess(result.faceEnrolled
+        ? `${result.employee.employeeCode} was created and the face photo was enrolled.`
+        : `${result.employee.employeeCode} was created. Add a face photo later before kiosk attendance.`);
+    } catch (cause) { setError(apiError(cause, "Could not create the employee. Check the employee code and face-service connection.", onAuthorizationExpired)); }
+    finally { setEmployeeBusy(false); }
+  };
+
+  const submitReplacementPhoto = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!replacementPhoto) { setError("Choose or capture the new face photo first."); return; }
+    setError(null); setSuccess(null); setPhotoBusy(true);
+    try {
+      await replaceEmployeePhoto(photoEmployeeId, replacementPhoto, adminPanelToken);
+      const employee = employees.find((item) => item.id === photoEmployeeId);
+      setSuccess(`Registered face photo for ${employee?.employeeCode ?? "employee"} was replaced successfully.`);
+      setReplacementPhoto(null);
+      setPhotoEmployeeId("");
+      setEmployees(await getEmployeeOptions(adminPanelToken));
+    } catch (cause) { setError(apiError(cause, "Could not replace the employee face photo.", onAuthorizationExpired)); }
+    finally { setPhotoBusy(false); }
+  };
+
+  const submitManualAttendance = async (event: FormEvent) => {
+    event.preventDefault(); setError(null); setSuccess(null); setManualBusy(true);
+    try {
+      const result = await markManualAttendance({ employeeId: manualEmployeeId, workDate: manualDate,
+        checkInTime: manualIn, checkOutTime: manualOut }, adminPanelToken);
+      setSuccess(result.replacedIncompleteAttendance
+        ? `Incomplete attendance for ${result.employeeCode} was replaced with the admin-entered times.`
+        : `Manual check-in and check-out recorded for ${result.employeeCode}.`);
+      await onAttendanceChanged();
+    } catch (cause) { setError(apiError(cause, "Could not save manual attendance.", onAuthorizationExpired)); }
+    finally { setManualBusy(false); }
+  };
+
+  const submitPayroll = async (event: FormEvent) => {
+    event.preventDefault(); setError(null); setSuccess(null); setPayrollBusy(true); setPayroll(null);
+    try {
+      const record = await generatePayroll({ employeeId: payrollEmployeeId, dateFrom, dateTo }, adminPanelToken);
+      setPayroll(record);
+      setPayrollRecords(await listPayrollRecords(adminPanelToken));
+      setSuccess("Payroll record generated and saved.");
+    } catch (cause) { setError(apiError(cause, "Could not generate payroll.", onAuthorizationExpired)); }
+    finally { setPayrollBusy(false); }
+  };
+
+  const employeeSelect = (value: string, onChange: (id: string) => void) => (
+    <select value={value} onChange={(event) => onChange(event.target.value)} required>
+      <option value="">Select employee</option>
+      {employees.map((employee) => <option key={employee.id} value={employee.id}>
+        {employee.employeeCode} — {employee.fullName}
+      </option>)}
+    </select>
+  );
+
+  const closeAndReset = () => { setError(null); setSuccess(null); setPhoto(null); setReplacementPhoto(null); setCameraVisible(false); stop(); onClose(); };
+
+  return <div className="admin-operations">
+    {action && <div className="admin-form-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !employeeBusy && !manualBusy && !payrollBusy && !photoBusy) closeAndReset(); }}>
+      <section className="admin-form-modal panel" role="dialog" aria-modal="true" aria-labelledby="admin-form-title">
+        <header className="admin-form-modal-header"><div><span className="eyebrow">ADMIN TOOLS</span><h2 id="admin-form-title">{action === "attendance" ? "Mark attendance" : action === "employee" ? "Employee management" : "Generate payroll"}</h2></div>
+          <button type="button" className="button-secondary" onClick={closeAndReset} disabled={employeeBusy || manualBusy || payrollBusy || photoBusy}>Close</button></header>
+        {error && <p className="error-message" role="alert">{error}</p>}
+        {success && <p className="success-message" role="status">{success}</p>}
+
+    {action === "attendance" && <section>
+      <h2>Mark attendance manually</h2>
+      <p>Enter both times. A complete day already on file is protected from duplicate marking. An incomplete day can be replaced with these times.</p>
+      <form className="admin-operation-form" onSubmit={submitManualAttendance}>
+        <label>Employee{employeeSelect(manualEmployeeId, setManualEmployeeId)}</label>
+        <label>Attendance date<input type="date" value={manualDate} onChange={(event) => setManualDate(event.target.value)} required /></label>
+        <label>Check-in time<input type="time" value={manualIn} onChange={(event) => setManualIn(event.target.value)} required /></label>
+        <label>Check-out time<input type="time" value={manualOut} onChange={(event) => setManualOut(event.target.value)} required /></label>
+        <button type="submit" disabled={manualBusy || employeeLoading || employees.length === 0}>{manualBusy ? "Saving attendance…" : "Mark attendance"}</button>
+      </form>
+    </section>}
+
+    {action === "employee" && <section>
+      <h2>Add employee</h2>
+      <form className="admin-operation-form" onSubmit={submitEmployee}>
+        <label>Employee number<input value={employeeForm.employeeCode} onChange={(event) => setEmployeeForm({ ...employeeForm, employeeCode: event.target.value })} maxLength={40} required /></label>
+        <label>Full name<input value={employeeForm.fullName} onChange={(event) => setEmployeeForm({ ...employeeForm, fullName: event.target.value })} maxLength={150} required /></label>
+        <label>Department<input value={employeeForm.department} onChange={(event) => setEmployeeForm({ ...employeeForm, department: event.target.value })} maxLength={100} /></label>
+        <label>Designation<input value={employeeForm.designation} onChange={(event) => setEmployeeForm({ ...employeeForm, designation: event.target.value })} maxLength={100} /></label>
+        <label>Joining date<input type="date" value={employeeForm.joiningDate} onChange={(event) => setEmployeeForm({ ...employeeForm, joiningDate: event.target.value })} /></label>
+        <label>Registered face photo (optional)
+          <input type="file" accept="image/jpeg,image/png" onChange={(event) => chooseUpload(event.target.files?.[0] ?? null)} />
+        </label>
+        {photo && <p className="selected-photo-name">Selected photo: {photo.name}</p>}
+        <div className="camera-choice"><button type="button" className="button-secondary" onClick={() => void openCamera()} disabled={cameraStarting || isActive}>Capture from camera</button>
+          {photo && <button type="button" className="button-secondary" onClick={() => setPhoto(null)}>Remove selected photo</button>}</div>
+        {cameraVisible && <div className="employee-photo-camera">
+          <CameraPreview stream={stream} error={cameraError} isActive={isActive} videoRef={videoRef} className="kiosk-camera" />
+          <div className="kiosk-actions"><button type="button" disabled={!isActive || cameraStarting} onClick={() => void captureEmployeePhoto()}>Use this photo</button>
+            <button type="button" className="button-secondary" onClick={() => { stop(); setCameraVisible(false); }}>Cancel camera</button></div>
+        </div>}
+        <button type="submit" disabled={employeeBusy || employeeLoading}>{employeeBusy ? "Creating employee…" : "Create employee"}</button>
+      </form>
+      <hr />
+      <h2>Replace registered photo</h2>
+      <p>Select an existing employee and upload or capture a replacement. This also updates the face embedding used for verification.</p>
+      <form className="admin-operation-form" onSubmit={submitReplacementPhoto}>
+        <label>Employee{employeeSelect(photoEmployeeId, setPhotoEmployeeId)}</label>
+        <label>New registered photo<input type="file" accept="image/jpeg,image/png" onChange={(event) => setReplacementPhoto(event.target.files?.[0] ?? null)} /></label>
+        <div className="camera-choice"><button type="button" className="button-secondary" onClick={() => void openCamera()} disabled={cameraStarting || isActive}>Capture from camera</button>
+          {replacementPhoto && <button type="button" className="button-secondary" onClick={() => setReplacementPhoto(null)}>Remove photo</button>}</div>
+        {replacementPhoto && <p className="selected-photo-name">Selected photo: {replacementPhoto.name}</p>}
+        {cameraVisible && <div className="employee-photo-camera">
+          <CameraPreview stream={stream} error={cameraError} isActive={isActive} videoRef={videoRef} className="kiosk-camera" />
+          <div className="kiosk-actions"><button type="button" disabled={!isActive || cameraStarting} onClick={() => void captureEmployeePhoto().then(() => setReplacementPhoto(photo))}>Use this photo</button>
+            <button type="button" className="button-secondary" onClick={() => { stop(); setCameraVisible(false); }}>Cancel camera</button></div>
+        </div>}
+        <button type="submit" disabled={photoBusy || employeeLoading || !photoEmployeeId || !replacementPhoto}>{photoBusy ? "Replacing photo…" : "Replace registered photo"}</button>
+      </form>
+    </section>}
+
+    {action === "payroll" && <section>
+      <h2>Generate payroll</h2>
+      <p>Payroll uses completed check-in/check-out pairs only. Incomplete days contribute zero hours until corrected.</p>
+      <form className="admin-operation-form" onSubmit={submitPayroll}>
+        <label>Employee{employeeSelect(payrollEmployeeId, setPayrollEmployeeId)}</label>
+        <label>Date from<input type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} required /></label>
+        <label>Date to<input type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} min={dateFrom} required /></label>
+        <p className="rate-note">Rate: 40 per hour</p>
+        <button type="submit" disabled={payrollBusy || employeeLoading || employees.length === 0}>{payrollBusy ? "Generating…" : "Generate payroll"}</button>
+      </form>
+      {payroll && <div className="payroll-result" role="status">
+        <strong>{payroll.employeeCode} — {payroll.employeeName}</strong>
+        <span>{payroll.dateFrom} to {payroll.dateTo}</span>
+        <span>{payroll.hoursWorked.toFixed(2)} hours × 40 = {payroll.totalAmount.toFixed(2)}</span>
+      </div>}
+    </section>}
+      </section>
+    </div>}
+    <section className="panel admin-payroll-history"><h2>Recent saved payroll records</h2>
+      {payrollRecords.length === 0 ? <p>No payroll records generated yet.</p> : <div className="table-scroll"><table><thead><tr><th>Employee</th><th>Date range</th><th>Hours</th><th>Rate</th><th>Amount</th></tr></thead><tbody>
+        {payrollRecords.map((record) => <tr key={record.id}><td>{record.employeeCode} — {record.employeeName}</td><td>{record.dateFrom} – {record.dateTo}</td><td>{record.hoursWorked.toFixed(2)}</td><td>{record.hourlyRate.toFixed(2)}</td><td>{record.totalAmount.toFixed(2)}</td></tr>)}
+      </tbody></table></div>}
+    </section>
+  </div>;
+}

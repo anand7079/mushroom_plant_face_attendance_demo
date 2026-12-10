@@ -24,6 +24,9 @@ public interface AttendanceEventRepository extends JpaRepository<AttendanceEvent
     List<AttendanceEvent> findByCompanyIdAndEmployeeIdAndEventTimeBetweenOrderByEventTimeAsc(
             UUID companyId, UUID employeeId, OffsetDateTime start, OffsetDateTime end);
 
+    List<AttendanceEvent> findByCompanyIdAndEmployeeIdAndEventTimeGreaterThanEqualAndEventTimeLessThanOrderByEventTimeAsc(
+            UUID companyId, UUID employeeId, OffsetDateTime start, OffsetDateTime end);
+
     List<AttendanceEvent> findByCompanyIdAndEventTimeGreaterThanEqualAndEventTimeLessThanOrderByEventTimeAsc(
             UUID companyId, OffsetDateTime start, OffsetDateTime end);
 
