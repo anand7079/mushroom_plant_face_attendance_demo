@@ -5,10 +5,12 @@ import { useCamera } from "../../hooks/useCamera";
 import { getApiErrorMessage } from "../../services/apiClient";
 import {
   createKioskEmployee,
+  getAttendanceForDate,
   generatePayroll,
   getEmployeeOptions,
   listPayrollRecords,
   markManualAttendance,
+  removeEmployeeAndDownloadPayroll,
   replaceEmployeePhoto,
   type EmployeeOption,
   type PayrollRecord,
@@ -19,7 +21,7 @@ interface Props {
   adminPanelToken: string;
   onAuthorizationExpired: () => void;
   onAttendanceChanged: () => Promise<void>;
-  action: "attendance" | "employee" | "payroll" | null;
+  action: "attendance" | "employee" | "payroll" | "lookup" | null;
   onClose: () => void;
 }
 
@@ -60,9 +62,16 @@ export default function AdminOperationsPanel({ adminPanelToken, onAuthorizationE
   const [payrollBusy, setPayrollBusy] = useState(false);
   const [payroll, setPayroll] = useState<PayrollRecord | null>(null);
   const [payrollRecords, setPayrollRecords] = useState<PayrollRecord[]>([]);
+  const [lookupDate, setLookupDate] = useState(localDate);
+  const [lookupEmployeeId, setLookupEmployeeId] = useState("");
+  const [lookupRows, setLookupRows] = useState<Record<string, unknown>[] | null>(null);
+  const [lookupBusy, setLookupBusy] = useState(false);
   const [photoEmployeeId, setPhotoEmployeeId] = useState("");
   const [replacementPhoto, setReplacementPhoto] = useState<File | null>(null);
   const [photoBusy, setPhotoBusy] = useState(false);
+  const [removeEmployeeId, setRemoveEmployeeId] = useState("");
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const [removeBusy, setRemoveBusy] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -138,6 +147,23 @@ export default function AdminOperationsPanel({ adminPanelToken, onAuthorizationE
     finally { setPhotoBusy(false); }
   };
 
+  const submitEmployeeRemoval = async () => {
+    const employee = employees.find((item) => item.id === removeEmployeeId);
+    if (!employee) { setError("Select an employee to remove."); return; }
+    setError(null); setSuccess(null); setRemoveBusy(true);
+    try {
+      await removeEmployeeAndDownloadPayroll(employee.id, employee.employeeCode, adminPanelToken);
+      setEmployees((current) => current.filter((item) => item.id !== employee.id));
+      setRemoveEmployeeId("");
+      setConfirmRemove(false);
+      setSuccess(`${employee.employeeCode} was removed. The last 30 days of payroll details were downloaded as a PDF.`);
+      void getEmployeeOptions(adminPanelToken).then(setEmployees).catch(() => undefined);
+      void onAttendanceChanged().catch(() => undefined);
+    } catch (cause) {
+      setError(apiError(cause, "Could not remove the employee. No employee records were removed unless the server completed the operation.", onAuthorizationExpired));
+    } finally { setRemoveBusy(false); }
+  };
+
   const submitManualAttendance = async (event: FormEvent) => {
     event.preventDefault(); setError(null); setSuccess(null); setManualBusy(true);
     try {
@@ -149,6 +175,16 @@ export default function AdminOperationsPanel({ adminPanelToken, onAuthorizationE
       await onAttendanceChanged();
     } catch (cause) { setError(apiError(cause, "Could not save manual attendance.", onAuthorizationExpired)); }
     finally { setManualBusy(false); }
+  };
+
+  const submitAttendanceLookup = async (event: FormEvent) => {
+    event.preventDefault(); setError(null); setSuccess(null); setLookupBusy(true); setLookupRows(null);
+    try {
+      const rows = await getAttendanceForDate(lookupDate, lookupEmployeeId || null, adminPanelToken);
+      setLookupRows(rows);
+      setSuccess(`Loaded attendance for ${rows.length} employee${rows.length === 1 ? "" : "s"} on ${lookupDate}.`);
+    } catch (cause) { setError(apiError(cause, "Could not load attendance for this date.", onAuthorizationExpired)); }
+    finally { setLookupBusy(false); }
   };
 
   const submitPayroll = async (event: FormEvent) => {
@@ -171,13 +207,13 @@ export default function AdminOperationsPanel({ adminPanelToken, onAuthorizationE
     </select>
   );
 
-  const closeAndReset = () => { setError(null); setSuccess(null); setPhoto(null); setReplacementPhoto(null); setCameraVisible(false); stop(); onClose(); };
+  const closeAndReset = () => { setError(null); setSuccess(null); setPhoto(null); setReplacementPhoto(null); setLookupRows(null); setRemoveEmployeeId(""); setConfirmRemove(false); setCameraVisible(false); stop(); onClose(); };
 
   return <div className="admin-operations">
-    {action && <div className="admin-form-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !employeeBusy && !manualBusy && !payrollBusy && !photoBusy) closeAndReset(); }}>
+    {action && <div className="admin-form-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !employeeBusy && !manualBusy && !payrollBusy && !photoBusy && !lookupBusy && !removeBusy) closeAndReset(); }}>
       <section className="admin-form-modal panel" role="dialog" aria-modal="true" aria-labelledby="admin-form-title">
-        <header className="admin-form-modal-header"><div><span className="eyebrow">ADMIN TOOLS</span><h2 id="admin-form-title">{action === "attendance" ? "Mark attendance" : action === "employee" ? "Employee management" : "Generate payroll"}</h2></div>
-          <button type="button" className="button-secondary" onClick={closeAndReset} disabled={employeeBusy || manualBusy || payrollBusy || photoBusy}>Close</button></header>
+        <header className="admin-form-modal-header"><div><span className="eyebrow">ADMIN TOOLS</span><h2 id="admin-form-title">{action === "attendance" ? "Mark attendance" : action === "employee" ? "Employee management" : action === "lookup" ? "Check attendance" : "Generate payroll"}</h2></div>
+          <button type="button" className="button-secondary" onClick={closeAndReset} disabled={employeeBusy || manualBusy || payrollBusy || photoBusy || lookupBusy || removeBusy}>Close</button></header>
         {error && <p className="error-message" role="alert">{error}</p>}
         {success && <p className="success-message" role="status">{success}</p>}
 
@@ -220,6 +256,13 @@ export default function AdminOperationsPanel({ adminPanelToken, onAuthorizationE
         {replacementPhoto && <p className="selected-photo-name">Selected photo: {replacementPhoto.name}</p>}
         <button type="submit" disabled={photoBusy || employeeLoading || !photoEmployeeId || !replacementPhoto}>{photoBusy ? "Replacing photo…" : "Replace registered photo"}</button>
       </form>
+      <hr />
+      <h2>Remove employee</h2>
+      <p>Download a 30-day payroll report, then permanently remove the employee, face enrollment, attendance, review photos, and saved payroll records.</p>
+      <div className="admin-operation-form">
+        <label>Employee{employeeSelect(removeEmployeeId, setRemoveEmployeeId)}</label>
+        <button type="button" className="button-danger" disabled={!removeEmployeeId || employeeLoading || removeBusy} onClick={() => { setError(null); setConfirmRemove(true); }}>Remove employee</button>
+      </div>
     </section>}
 
     {action === "payroll" && <section>
@@ -238,6 +281,45 @@ export default function AdminOperationsPanel({ adminPanelToken, onAuthorizationE
         <span>{payroll.hoursWorked.toFixed(2)} hours × 40 = {payroll.totalAmount.toFixed(2)}</span>
       </div>}
     </section>}
+    {action === "lookup" && <section>
+      <h2>Attendance by date</h2>
+      <p>Choose a date and one employee, or select all employees to review the whole day.</p>
+      <form className="admin-operation-form" onSubmit={submitAttendanceLookup}>
+        <label>Attendance date<input type="date" value={lookupDate} onChange={(event) => setLookupDate(event.target.value)} required /></label>
+        <label>Employee<select value={lookupEmployeeId} onChange={(event) => setLookupEmployeeId(event.target.value)}>
+          <option value="">All employees</option>
+          {employees.map((employee) => <option key={employee.id} value={employee.id}>{employee.employeeCode} — {employee.fullName}</option>)}
+        </select></label>
+        <button type="submit" disabled={lookupBusy || employeeLoading}>{lookupBusy ? "Loading attendance…" : "Check attendance"}</button>
+      </form>
+      {lookupRows && <div className="table-scroll lookup-results">
+        {lookupRows.length === 0 ? <p>No active employees matched this selection.</p> : <table><thead><tr><th>Employee</th><th>Check in</th><th>Check out</th><th>Status</th></tr></thead><tbody>
+          {lookupRows.map((row, index) => {
+            const checkIn = row.checkintime ?? row.checkInTime;
+            const checkOut = row.checkouttime ?? row.checkOutTime;
+            const status = checkIn && checkOut ? "Present" : checkIn || checkOut ? "Incomplete" : "Absent";
+            return <tr key={String(row.employeeId ?? index)}>
+              <td>{String(row.employeeCode ?? row.employeecode ?? "")} — {String(row.fullName ?? row.fullname ?? "Employee")}</td>
+              <td>{checkIn ? new Date(String(checkIn)).toLocaleTimeString() : "—"}</td>
+              <td>{checkOut ? new Date(String(checkOut)).toLocaleTimeString() : "—"}</td>
+              <td><span className={`attendance-status status-${status.toLowerCase()}`}>{status}</span></td>
+            </tr>;
+          })}
+        </tbody></table>}
+      </div>}
+    </section>}
+      </section>
+    </div>}
+    {confirmRemove && <div className="admin-form-backdrop removal-confirm-backdrop" role="presentation">
+      <section className="admin-confirm-modal panel" role="alertdialog" aria-modal="true" aria-labelledby="remove-employee-title" aria-describedby="remove-employee-description">
+        <span className="eyebrow">PERMANENT ACTION</span>
+        <h2 id="remove-employee-title">Are you sure you want to remove this employee?</h2>
+        <p id="remove-employee-description">This downloads the employee’s payroll details for the last 30 days, then permanently deletes their employee record, face enrollment, attendance events, failed review photos, and saved payroll records.</p>
+        {employees.find((employee) => employee.id === removeEmployeeId) && <p className="removal-employee-label"><strong>{employees.find((employee) => employee.id === removeEmployeeId)?.employeeCode}</strong> — {employees.find((employee) => employee.id === removeEmployeeId)?.fullName}</p>}
+        <div className="admin-confirm-actions">
+          <button type="button" className="button-secondary" disabled={removeBusy} onClick={() => setConfirmRemove(false)}>Cancel</button>
+          <button type="button" className="button-danger" disabled={removeBusy} onClick={() => void submitEmployeeRemoval()}>{removeBusy ? "Downloading report and removing…" : "Yes, download and remove"}</button>
+        </div>
       </section>
     </div>}
     {cameraVisible && <div className="admin-camera-backdrop" onMouseDown={(event) => {

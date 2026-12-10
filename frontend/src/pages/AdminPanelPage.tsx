@@ -31,7 +31,7 @@ export default function AdminPanelPage() {
   const [reviewReason, setReviewReason] = useState("");
   const [loading, setLoading] = useState(false);
   const [processingReviewId, setProcessingReviewId] = useState<string | null>(null);
-  const [adminAction, setAdminAction] = useState<"attendance" | "employee" | "payroll" | null>(null);
+  const [adminAction, setAdminAction] = useState<"attendance" | "employee" | "payroll" | "lookup" | null>(null);
 
   const loadReports = useCallback(async (token: string) => {
     const now = new Date();
@@ -116,6 +116,7 @@ export default function AdminPanelPage() {
         <button type="button" onClick={() => setAdminAction("attendance")}>Mark attendance</button>
         <button type="button" onClick={() => setAdminAction("employee")}>Add employee / update photo</button>
         <button type="button" onClick={() => setAdminAction("payroll")}>Generate payroll</button>
+        <button type="button" className="button-secondary" onClick={() => setAdminAction("lookup")}>Check attendance</button>
         <button type="button" className="button-secondary" onClick={() => navigate("/kiosk")}>Back to kiosk</button>
         <button type="button" className="button-secondary" onClick={handleLogout}>Log out</button>
       </div>

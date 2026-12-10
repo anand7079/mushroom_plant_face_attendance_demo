@@ -21,10 +21,12 @@ import java.util.UUID;
 @RequestMapping("/api/v1/admin/kiosk")
 public class KioskController {
     private final KioskEmployeeService employees;
+    private final EmployeeRemovalService employeeRemoval;
     private final JwtService jwtService;
 
-    public KioskController(KioskEmployeeService employees, JwtService jwtService) {
+    public KioskController(KioskEmployeeService employees, EmployeeRemovalService employeeRemoval, JwtService jwtService) {
         this.employees = employees;
+        this.employeeRemoval = employeeRemoval;
         this.jwtService = jwtService;
     }
 
@@ -62,6 +64,20 @@ public class KioskController {
         requirePanelToken(user, panelToken);
         return employees.replacePhoto(employeeId, UUID.fromString(user.getCompanyId()), user.getUsername(),
                 file.getBytes(), file.getOriginalFilename(), file.getContentType());
+    }
+
+    @PostMapping("/employees/{employeeId}/remove")
+    public ResponseEntity<byte[]> removeEmployee(@AuthenticationPrincipal CustomUserDetails user,
+                                                  @RequestHeader("X-Admin-Panel-Token") String panelToken,
+                                                  @PathVariable UUID employeeId) {
+        requirePanelToken(user, panelToken);
+        EmployeeRemovalService.RemovalReport report = employeeRemoval.remove(employeeId,
+                UUID.fromString(user.getCompanyId()), user.getUsername());
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"" + report.filename() + "\"")
+                .body(report.pdf());
     }
 
     @GetMapping("/employees/{employeeId}/photo")

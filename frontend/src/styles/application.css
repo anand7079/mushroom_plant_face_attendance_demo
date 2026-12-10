@@ -918,6 +918,12 @@ select:disabled {
 .admin-form-modal-header h2 { margin: .15rem 0; }
 .admin-form-modal > section > h2 { margin-top: .3rem; }
 .admin-form-modal hr { margin: 1.5rem 0; border: 0; border-top: 1px solid #dce4ed; }
+.removal-confirm-backdrop { z-index: 1200; }
+.admin-confirm-modal { width: min(520px, 100%); padding: clamp(1.25rem, 3vw, 2rem); box-shadow: 0 22px 70px rgb(0 0 0 / 40%); }
+.admin-confirm-modal h2 { margin: .5rem 0; }
+.admin-confirm-modal p { line-height: 1.55; }
+.removal-employee-label { padding: .75rem; border-radius: 10px; background: #f3f6fa; }
+.admin-confirm-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: .75rem; margin-top: 1.25rem; }
 .admin-camera-backdrop { position: fixed; inset: 0; z-index: 1200; display: grid; place-items: center; padding: 1rem; overflow-y: auto; background: rgb(10 20 34 / 72%); backdrop-filter: blur(4px); }
 .admin-camera-modal { width: min(760px, 100%); max-height: calc(100vh - 2rem); overflow-y: auto; padding: clamp(1rem, 3vw, 1.5rem); box-shadow: 0 22px 70px rgb(0 0 0 / 40%); }
 .admin-enrollment-camera, .admin-enrollment-camera video { min-height: min(52vh, 440px); max-height: 56vh; }
@@ -934,6 +940,13 @@ select:disabled {
 .success-message { padding: .8rem 1rem; border: 1px solid #7dc49b; border-radius: 8px; color: #14532d; background: #effaf2; }
 .payroll-result { display: grid; gap: .35rem; margin: 1rem 0; padding: 1rem; border-radius: 10px; background: #effaf2; color: #14532d; }
 .admin-operations h3 { margin: 1.5rem 0 .6rem; }
+.lookup-results { max-height: min(45vh, 420px); margin-top: 1rem; border: 1px solid #e0e7f0; border-radius: 10px; }
+.lookup-results table { width: 100%; min-width: 560px; border-collapse: collapse; }
+.lookup-results th, .lookup-results td { padding: .75rem; border-bottom: 1px solid #e0e7f0; text-align: left; }
+.attendance-status { display: inline-flex; padding: .2rem .55rem; border-radius: 999px; background: #eef2f7; color: #526175; font-size: .82rem; font-weight: 700; }
+.attendance-status.status-present { background: #eaf7ef; color: #166534; }
+.attendance-status.status-incomplete { background: #fff7e6; color: #9a6700; }
+.attendance-status.status-absent { background: #f1f3f6; color: #536174; }
 .kiosk-modal-backdrop { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 1rem; overflow-y: auto; background: rgb(10 20 34 / 68%); backdrop-filter: blur(3px); }
 .kiosk-modal { width: min(720px, 100%); max-height: calc(100vh - 2rem); overflow-y: auto; margin: auto; padding: clamp(1rem, 3vw, 1.5rem); border-radius: 18px; background: white; box-shadow: 0 22px 70px rgb(0 0 0 / 35%); }
 .kiosk-modal .kiosk-camera, .kiosk-modal .kiosk-camera video { min-height: min(42vh, 360px); max-height: 48vh; }

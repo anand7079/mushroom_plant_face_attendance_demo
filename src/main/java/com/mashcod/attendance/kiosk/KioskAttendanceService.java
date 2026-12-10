@@ -289,6 +289,26 @@ public class KioskAttendanceService {
     }
 
     @Transactional(readOnly = true)
+    public List<java.util.Map<String, Object>> attendanceForDate(UUID companyId, LocalDate date, UUID employeeId) {
+        if (date == null) throw new IllegalArgumentException("Attendance date is required");
+        ZoneId zone = zoneFor(companyId);
+        Window window = window(date, zone);
+        return jdbc.queryForList("""
+                SELECT e.id AS "employeeId", e.employee_code AS "employeeCode", e.full_name AS "fullName",
+                       MIN(a.event_time) FILTER (WHERE a.event_type='CHECK_IN') AS "checkInTime",
+                       MAX(a.event_time) FILTER (WHERE a.event_type='CHECK_OUT') AS "checkOutTime"
+                FROM employees e
+                LEFT JOIN attendance_events a
+                  ON a.employee_id=e.id AND a.company_id=e.company_id
+                 AND a.event_time >= ? AND a.event_time < ?
+                WHERE e.company_id=? AND e.status='ACTIVE'
+                  AND (CAST(? AS uuid) IS NULL OR e.id=CAST(? AS uuid))
+                GROUP BY e.id, e.employee_code, e.full_name
+                ORDER BY e.employee_code
+                """, window.start(), window.end(), companyId, employeeId, employeeId);
+    }
+
+    @Transactional(readOnly = true)
     public List<java.util.Map<String, Object>> monthly(UUID companyId, int year, int month) {
         ZoneId zone = zoneFor(companyId);
         LocalDate first = LocalDate.of(year, month, 1);

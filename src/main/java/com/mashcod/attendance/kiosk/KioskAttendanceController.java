@@ -110,6 +110,16 @@ public class KioskAttendanceController {
         return attendance.today(UUID.fromString(user.getCompanyId()));
     }
 
+    @GetMapping("/by-date")
+    public java.util.List<java.util.Map<String, Object>> attendanceByDate(
+            @AuthenticationPrincipal CustomUserDetails user,
+            @RequestHeader("X-Admin-Panel-Token") String panelToken,
+            @RequestParam LocalDate date,
+            @RequestParam(required = false) UUID employeeId) {
+        requirePanelToken(user, panelToken);
+        return attendance.attendanceForDate(UUID.fromString(user.getCompanyId()), date, employeeId);
+    }
+
     @GetMapping("/month")
     public java.util.List<java.util.Map<String, Object>> month(@AuthenticationPrincipal CustomUserDetails user,
             @RequestParam int year, @RequestParam int month, @RequestHeader("X-Admin-Panel-Token") String panelToken) {
