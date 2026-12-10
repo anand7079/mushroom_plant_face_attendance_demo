@@ -22,11 +22,13 @@ public class JwtService {
 
     private final SecretKey secretKey;
     private final long accessTokenTtlSeconds;
+    private final long adminPanelTokenTtlSeconds;
     private final String issuer;
 
     public JwtService(
             @Value("${app.security.jwt.secret:}") String secret,
             @Value("${app.security.jwt.access-token-ttl-seconds:900}") long accessTokenTtlSeconds,
+            @Value("${app.security.jwt.admin-panel-token-ttl-seconds:900}") long adminPanelTokenTtlSeconds,
             @Value("${app.security.jwt.issuer:mashcod-face-attendance}") String issuer) {
         String effectiveSecret = secret != null && !secret.isBlank() ? secret : DEV_SECRET;
         if (effectiveSecret.getBytes(StandardCharsets.UTF_8).length < 32) {
@@ -34,6 +36,7 @@ public class JwtService {
         }
         this.secretKey = Keys.hmacShaKeyFor(effectiveSecret.getBytes(StandardCharsets.UTF_8));
         this.accessTokenTtlSeconds = accessTokenTtlSeconds;
+        this.adminPanelTokenTtlSeconds = adminPanelTokenTtlSeconds;
         this.issuer = issuer;
     }
 
@@ -50,6 +53,28 @@ public class JwtService {
                 .issuer(issuer)
                 .signWith(secretKey)
                 .compact();
+    }
+
+    public String generateAdminPanelToken(String subject, String companyId) {
+        Date now = new Date();
+        Date expiry = new Date(now.getTime() + adminPanelTokenTtlSeconds * 1000);
+        return Jwts.builder().subject(subject).claim("role", "ADMIN")
+                .claim("companyId", companyId).claim("scope", "ADMIN_PANEL")
+                .issuedAt(now).expiration(expiry).issuer(issuer).signWith(secretKey).compact();
+    }
+
+    public boolean isAdminPanelTokenValid(String token, String subject, String companyId) {
+        if (token == null || token.isBlank()) return false;
+        try {
+            Claims claims = extractAllClaims(token);
+            return subject.equals(claims.getSubject())
+                    && "ADMIN".equals(claims.get("role", String.class))
+                    && "ADMIN_PANEL".equals(claims.get("scope", String.class))
+                    && java.util.Objects.equals(companyId, claims.get("companyId", String.class))
+                    && claims.getExpiration().after(new Date());
+        } catch (Exception ignored) {
+            return false;
+        }
     }
 
     public String extractUsername(String token) {

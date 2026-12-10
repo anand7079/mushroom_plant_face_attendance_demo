@@ -76,6 +76,16 @@ public class FaceEncryptionService {
         }
     }
 
+    public String encryptBytes(byte[] plaintext) {
+        if (plaintext == null || plaintext.length == 0) return null;
+        return encrypt(Base64.getEncoder().encodeToString(plaintext));
+    }
+
+    public byte[] decryptBytes(String ciphertextBase64) {
+        String encoded = decrypt(ciphertextBase64);
+        return encoded == null ? null : Base64.getDecoder().decode(encoded);
+    }
+
     public String getKeyVersion() {
         return keyVersion;
     }

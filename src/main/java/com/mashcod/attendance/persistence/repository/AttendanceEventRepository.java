@@ -9,6 +9,7 @@ import org.springframework.stereotype.Repository;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.time.OffsetDateTime;
 
 @Repository
 public interface AttendanceEventRepository extends JpaRepository<AttendanceEvent, UUID> {
@@ -19,4 +20,10 @@ public interface AttendanceEventRepository extends JpaRepository<AttendanceEvent
 
     Page<AttendanceEvent> findByCompanyIdAndEmployeeIdOrderByEventTimeDesc(
             UUID companyId, UUID employeeId, Pageable pageable);
+
+    List<AttendanceEvent> findByCompanyIdAndEmployeeIdAndEventTimeBetweenOrderByEventTimeAsc(
+            UUID companyId, UUID employeeId, OffsetDateTime start, OffsetDateTime end);
+
+    Optional<AttendanceEvent> findFirstByCompanyIdAndEmployeeIdAndEventTimeBetweenAndEventTypeOrderByEventTimeAsc(
+            UUID companyId, UUID employeeId, OffsetDateTime start, OffsetDateTime end, String eventType);
 }
