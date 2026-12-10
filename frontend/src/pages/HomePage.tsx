@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { getBackendHealth } from "../services/healthService";
 
 type CheckState =
@@ -40,7 +41,8 @@ export default function HomePage() {
       <section className="panel">
         <p className="eyebrow">MASHCOD</p>
         <h1>Face Attendance</h1>
-        <p>Frontend foundation is running.</p>
+        <p>Sign in to manage employees or record attendance.</p>
+        <Link className="button button-primary" to="/login">Sign in</Link>
 
         <button
           type="button"

@@ -16,6 +16,15 @@ export function setAuthFailureHandler(handler: () => void): void {
   onAuthFailure = handler;
 }
 
+export function getApiErrorMessage(error: unknown, fallback: string): string {
+  if (axios.isAxiosError(error)) {
+    const body = error.response?.data as { message?: unknown } | undefined;
+    if (typeof body?.message === "string" && body.message.trim()) return body.message;
+    if (!error.response) return "Could not reach the server. Check your connection and try again.";
+  }
+  return fallback;
+}
+
 apiClient.interceptors.request.use((config: InternalAxiosRequestConfig) => {
   const token = getAccessToken();
 

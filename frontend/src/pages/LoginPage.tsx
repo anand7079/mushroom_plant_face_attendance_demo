@@ -1,5 +1,5 @@
-import { useState, useEffect } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
+import { useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/authState";
 import LoginForm from "../components/auth/LoginForm";
 import type { Role } from "../types/auth";
@@ -9,24 +9,10 @@ const ROLE_LANDING: Record<Role, string> = {
   EMPLOYEE: "/employee",
 };
 
-function isInternalPath(path: string | undefined): boolean {
-  if (!path) return false;
-  if (!path.startsWith("/")) return false;
-  if (path.startsWith("//")) return false;
-  return true;
-}
-
 export default function LoginPage() {
   const { status, user, loginWithCredentials } = useAuth();
   const navigate = useNavigate();
-  const location = useLocation();
-
-  const from = isInternalPath(location.state?.from as string | undefined)
-    ? (location.state.from as string)
-    : "/";
-
   const loading = status === "loading";
-  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (status === "authenticated" && user) {
@@ -36,13 +22,8 @@ export default function LoginPage() {
   }, [status, user, navigate]);
 
   async function handleLogin(email: string, password: string) {
-    setError(null);
-    try {
-      await loginWithCredentials({ email, password });
-      navigate(from, { replace: true });
-    } catch {
-      setError("Invalid login credentials. Please check your details and try again.");
-    }
+    const loggedInUser = await loginWithCredentials({ email, password });
+    navigate(ROLE_LANDING[loggedInUser.role], { replace: true });
   }
 
   return (
@@ -53,7 +34,7 @@ export default function LoginPage() {
         <LoginForm
           onLogin={handleLogin}
           loading={loading}
-          error={error}
+          error={null}
         />
       </section>
     </main>

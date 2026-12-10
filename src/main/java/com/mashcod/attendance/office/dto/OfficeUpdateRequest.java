@@ -27,12 +27,12 @@ public class OfficeUpdateRequest {
     @DecimalMax(value = "180", message = "Longitude must be between -180 and 180")
     private BigDecimal longitude;
 
-    @DecimalMin(value = "20", message = "Geofence radius must be between 20 and 5000 metres")
-    @DecimalMax(value = "5000", message = "Geofence radius must be between 20 and 5000 metres")
+    @DecimalMin(value = "20", message = "Geofence radius must be between 20 and 50000 metres")
+    @DecimalMax(value = "50000", message = "Geofence radius must be between 20 and 50000 metres")
     private Integer geofenceRadiusMeters;
 
-    @DecimalMin(value = "5", message = "Max GPS accuracy must be between 5 and 500 metres")
-    @DecimalMax(value = "500", message = "Max GPS accuracy must be between 5 and 500 metres")
+    @DecimalMin(value = "5", message = "Max GPS accuracy must be between 5 and 5000 metres")
+    @DecimalMax(value = "5000", message = "Max GPS accuracy must be between 5 and 5000 metres")
     private Integer maxGpsAccuracyMeters;
 
     @Size(max = 60, message = "Time zone must not exceed 60 characters")

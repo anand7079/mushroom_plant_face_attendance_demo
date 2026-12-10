@@ -162,14 +162,14 @@ public class OfficeService {
     }
 
     private void validateRadius(Integer radius) {
-        if (radius != null && (radius < 20 || radius > 5000)) {
-            throw new IllegalArgumentException("Geofence radius must be between 20 and 5000 metres");
+        if (radius != null && (radius < 20 || radius > 50000)) {
+            throw new IllegalArgumentException("Geofence radius must be between 20 and 50000 metres");
         }
     }
 
     private void validateAccuracy(Integer accuracy) {
-        if (accuracy != null && (accuracy < 5 || accuracy > 500)) {
-            throw new IllegalArgumentException("Max GPS accuracy must be between 5 and 500 metres");
+        if (accuracy != null && (accuracy < 5 || accuracy > 5000)) {
+            throw new IllegalArgumentException("Max GPS accuracy must be between 5 and 5000 metres");
         }
     }
 

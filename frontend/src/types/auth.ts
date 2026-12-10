@@ -24,6 +24,6 @@ export type AuthStatus = "loading" | "authenticated" | "unauthenticated";
 export interface AuthContextValue {
   status: AuthStatus;
   user: AuthUser | null;
-  loginWithCredentials: (request: LoginRequest) => Promise<void>;
+  loginWithCredentials: (request: LoginRequest) => Promise<AuthUser>;
   logout: () => void;
 }

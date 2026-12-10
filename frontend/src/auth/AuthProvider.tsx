@@ -2,6 +2,7 @@ import { useCallback, useState, type ReactNode } from "react";
 import { login as loginService } from "../services/authService";
 import { setAccessToken } from "./tokenStore";
 import { AuthContext } from "./authState";
+import { getApiErrorMessage } from "../services/apiClient";
 import type { AuthContextValue, LoginRequest, LoginResponse, AuthStatus, AuthUser } from "../types/auth";
 
 interface AuthProviderProps {
@@ -9,11 +10,12 @@ interface AuthProviderProps {
 }
 
 export function AuthProvider({ children }: AuthProviderProps) {
-  const [status, setStatus] = useState<AuthStatus>("loading");
+  // Access tokens are kept in memory only; a page reload starts unauthenticated.
+  const [status, setStatus] = useState<AuthStatus>("unauthenticated");
   const [user, setUser] = useState<AuthUser | null>(null);
 
   const loginWithCredentials = useCallback(
-    async (request: LoginRequest): Promise<void> => {
+    async (request: LoginRequest): Promise<AuthUser> => {
       setStatus("loading");
       try {
         const response: LoginResponse = await loginService(request);
@@ -25,11 +27,12 @@ export function AuthProvider({ children }: AuthProviderProps) {
         setAccessToken(response.accessToken);
         setUser(response.user);
         setStatus("authenticated");
-      } catch {
+        return response.user;
+      } catch (error) {
         setAccessToken(null);
         setUser(null);
         setStatus("unauthenticated");
-        throw new Error("Invalid login credentials. Please check your details and try again.");
+        throw new Error(getApiErrorMessage(error, "Unable to sign in. Please try again."), { cause: error });
       }
     },
     []
