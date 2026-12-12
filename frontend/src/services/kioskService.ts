@@ -58,6 +58,33 @@ export interface PendingAttendance {
   enrolledPhotoUrl: string;
 }
 
+export interface EmployeeOption {
+  id: string;
+  employeeCode: string;
+  fullName: string;
+}
+
+export interface KioskEmployeeCreate {
+  employeeCode: string;
+  fullName: string;
+  department?: string;
+  designation?: string;
+  joiningDate?: string;
+}
+
+export interface PayrollRecord {
+  id: string;
+  employeeId: string;
+  employeeCode: string;
+  employeeName: string;
+  dateFrom: string;
+  dateTo: string;
+  hoursWorked: number;
+  hourlyRate: number;
+  totalAmount: number;
+  createdAt: string | null;
+}
+
 export async function listKioskEmployees(): Promise<KioskEmployee[]> {
   const response = await apiClient.get<KioskEmployee[]>("/api/v1/admin/kiosk/employees");
   return response.data;
@@ -88,6 +115,14 @@ export async function getTodayAttendance(adminPanelToken: string): Promise<Recor
   return (await apiClient.get<Record<string, unknown>[]>("/api/v1/attendance/kiosk/today", { headers: { "X-Admin-Panel-Token": adminPanelToken } })).data;
 }
 
+export async function getAttendanceForDate(date: string, employeeId: string | null, adminPanelToken: string): Promise<Record<string, unknown>[]> {
+  const query = new URLSearchParams({ date });
+  if (employeeId) query.set("employeeId", employeeId);
+  return (await apiClient.get<Record<string, unknown>[]>(`/api/v1/attendance/kiosk/by-date?${query.toString()}`, {
+    headers: { "X-Admin-Panel-Token": adminPanelToken },
+  })).data;
+}
+
 export async function getMonthlyAttendance(year: number, month: number, adminPanelToken: string): Promise<Record<string, unknown>[]> {
   return (await apiClient.get<Record<string, unknown>[]>(`/api/v1/attendance/kiosk/month?year=${year}&month=${month}`, { headers: { "X-Admin-Panel-Token": adminPanelToken } })).data;
 }
@@ -98,4 +133,51 @@ export async function getPendingAttendance(adminPanelToken: string): Promise<Pen
 
 export async function reviewAttendance(id: string, accept: boolean, reason: string, adminPanelToken: string): Promise<void> {
   await apiClient.post(`/api/v1/attendance/kiosk/reviews/${id}/decision`, { accept, reason }, { headers: { "X-Admin-Panel-Token": adminPanelToken } });
+}
+
+export async function getEmployeeOptions(adminPanelToken: string): Promise<EmployeeOption[]> {
+  return (await apiClient.get<EmployeeOption[]>("/api/v1/admin/kiosk/employee-options", { headers: { "X-Admin-Panel-Token": adminPanelToken } })).data;
+}
+
+export async function createKioskEmployee(request: KioskEmployeeCreate, photo: File | null, adminPanelToken: string): Promise<{ employee: { id: string; employeeCode: string; fullName: string }; faceEnrolled: boolean }> {
+  const form = new FormData();
+  form.append("employee", new Blob([JSON.stringify(request)], { type: "application/json" }));
+  if (photo) form.append("file", photo);
+  return (await apiClient.post("/api/v1/admin/kiosk/employees", form, { headers: { "X-Admin-Panel-Token": adminPanelToken } })).data;
+}
+
+export async function replaceEmployeePhoto(employeeId: string, photo: File, adminPanelToken: string): Promise<void> {
+  const form = new FormData();
+  form.append("file", photo);
+  await apiClient.post(`/api/v1/admin/kiosk/employees/${employeeId}/photo`, form, {
+    headers: { "X-Admin-Panel-Token": adminPanelToken },
+  });
+}
+
+export async function removeEmployeeAndDownloadPayroll(employeeId: string, employeeCode: string, adminPanelToken: string): Promise<void> {
+  const response = await apiClient.post<Blob>(`/api/v1/admin/kiosk/employees/${employeeId}/remove`, null, {
+    headers: { "X-Admin-Panel-Token": adminPanelToken },
+    responseType: "blob",
+  });
+  const blob = new Blob([response.data], { type: "application/pdf" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = `${employeeCode.replace(/[^a-zA-Z0-9_-]/g, "_")}_last_30_days_payroll.pdf`;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export async function markManualAttendance(request: { employeeId: string; workDate: string; checkInTime: string; checkOutTime: string }, adminPanelToken: string): Promise<{ employeeCode: string; fullName: string; workDate: string; checkInTime: string; checkOutTime: string; replacedIncompleteAttendance: boolean }> {
+  return (await apiClient.post("/api/v1/attendance/kiosk/manual", request, { headers: { "X-Admin-Panel-Token": adminPanelToken } })).data;
+}
+
+export async function generatePayroll(request: { employeeId: string; dateFrom: string; dateTo: string }, adminPanelToken: string): Promise<PayrollRecord> {
+  return (await apiClient.post<PayrollRecord>("/api/v1/attendance/kiosk/payroll", request, { headers: { "X-Admin-Panel-Token": adminPanelToken } })).data;
+}
+
+export async function listPayrollRecords(adminPanelToken: string): Promise<PayrollRecord[]> {
+  return (await apiClient.get<PayrollRecord[]>("/api/v1/attendance/kiosk/payroll", { headers: { "X-Admin-Panel-Token": adminPanelToken } })).data;
 }

@@ -74,8 +74,15 @@ All paths below require the signed-in ADMIN access token. Admin report/review pa
 | Captured review photo | GET | `/api/v1/attendance/kiosk/reviews/{attemptId}/captured-photo` | Requires `X-Admin-Panel-Token` |
 | Accept/reject attempt | POST | `/api/v1/attendance/kiosk/reviews/{attemptId}/decision` | `{ accept, reason }`; requires panel token |
 | Monthly attendance | GET | `/api/v1/attendance/kiosk/month?year=YYYY&month=MM` | Check-in/out days and paired working hours; requires panel token |
+| Employee dropdown options | GET | `/api/v1/admin/kiosk/employee-options` | Active employee IDs, codes, and names; requires panel token |
+| Create employee and enroll photo | POST | `/api/v1/admin/kiosk/employees` | multipart `employee` JSON part and optional `file`; requires panel token |
+| Manual attendance | POST | `/api/v1/attendance/kiosk/manual` | `{ employeeId, workDate, checkInTime, checkOutTime }`; requires panel token |
+| Generate payroll | POST | `/api/v1/attendance/kiosk/payroll` | `{ employeeId, dateFrom, dateTo }`; saves payroll at 40 per completed work hour |
+| Recent payroll records | GET | `/api/v1/attendance/kiosk/payroll` | Latest 50 saved payroll calculations; requires panel token |
 
 Demo timing currently allows a failed check-in retry for 2 minutes. After that, a new attempt is classified as check-out; after a successful check-in, check-out is available 2 minutes later. Failed check-outs retain a 20-minute retry window. These short values are intended for demo validation and should be reviewed before production. Accepting or rejecting a grouped review resolves every pending retry in that employee/workday/event group; approval records the first attempt's timestamp.
+
+Manual attendance rejects a day that already has both check-in and check-out. If only one event exists, the admin entry replaces that incomplete day with both supplied times. Payroll totals only completed same-day pairs; an incomplete day contributes zero hours until it is corrected. Attendance state rolls over at midnight in the configured office timezone, allowing a new attendance day.
 
 ## Offices
 

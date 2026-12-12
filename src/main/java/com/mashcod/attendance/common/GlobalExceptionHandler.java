@@ -11,6 +11,7 @@ import com.mashcod.attendance.face.exception.FaceServiceException;
 import com.mashcod.attendance.face.exception.FaceServiceUnavailableException;
 import com.mashcod.attendance.office.OfficeAlreadyExistsException;
 import com.mashcod.attendance.office.OfficeNotFoundException;
+import com.mashcod.attendance.kiosk.AttendanceAlreadyRecordedException;
 import jakarta.validation.ConstraintViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -112,6 +113,12 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiError> handleEmployeeNotEnrolled(EmployeeNotEnrolledException ex, WebRequest request) {
         ApiError error = new ApiError(404, "EMPLOYEE_NOT_ENROLLED", ex.getMessage());
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(error);
+    }
+
+    @ExceptionHandler(AttendanceAlreadyRecordedException.class)
+    public ResponseEntity<ApiError> handleAttendanceAlreadyRecorded(AttendanceAlreadyRecordedException ex, WebRequest request) {
+        ApiError error = new ApiError(409, "ATTENDANCE_ALREADY_RECORDED", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(error);
     }
 
     @ExceptionHandler(FaceServiceUnavailableException.class)

@@ -885,6 +885,68 @@ select:disabled {
 .review-times dt { color: #526175; font-size: .85rem; }
 .review-times dd { margin: .1rem 0 0; overflow-wrap: anywhere; }
 .review-actions { justify-content: flex-start; }
+.admin-operations { display: grid; gap: 1.25rem; }
+.admin-header-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: .65rem; }
+.admin-dashboard-header { align-items: center; padding: 1.3rem 1.5rem; border: 1px solid #dfe8f2; border-radius: 16px; background: linear-gradient(120deg, #fff 0%, #f5f9ff 100%); box-shadow: 0 6px 24px rgb(20 39 65 / 6%); }
+.admin-dashboard-header > div:first-child { min-width: 230px; }
+.admin-dashboard-header h1 { margin-bottom: .35rem; font-size: clamp(1.7rem, 3vw, 2.35rem); }
+.admin-dashboard-header p { margin: 0; color: #63748a; }
+.admin-summary-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; margin: 0 0 1.25rem; }
+.admin-summary-card { display: grid; gap: .2rem; min-width: 0; padding: 1.1rem 1.2rem; border: 1px solid #dfe8f2; border-left: 4px solid #24436b; border-radius: 12px; background: #fff; box-shadow: 0 4px 16px rgb(20 39 65 / 5%); }
+.admin-summary-card span { color: #63748a; font-size: .9rem; font-weight: 650; }
+.admin-summary-card strong { color: #182335; font-size: 2rem; line-height: 1.1; }
+.admin-summary-card small { color: #718198; }
+.admin-summary-card.summary-green { border-left-color: #16803c; }
+.admin-summary-card.summary-amber { border-left-color: #c18405; }
+.admin-summary-card.summary-blue { border-left-color: #3475b7; }
+.admin-dashboard-grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); align-items: start; gap: 1.25rem; }
+.admin-dashboard-section { min-width: 0; margin: 0 !important; }
+.admin-dashboard-section:nth-child(2) { grid-column: 1 / -1; }
+.admin-dashboard-section:nth-child(3) { grid-column: 1 / -1; }
+.admin-dashboard-section .section-heading { align-items: flex-start; }
+.admin-dashboard-section .section-heading h2 { margin-bottom: .2rem; }
+.admin-dashboard-section .section-heading p { margin: 0; color: #718198; font-size: .9rem; }
+.admin-dashboard-section .table-scroll { max-width: 100%; }
+.admin-dashboard-section table { min-width: 560px; }
+.admin-dashboard-section:nth-child(2) .review-card { display: grid; gap: .8rem; }
+.admin-dashboard-section:nth-child(2) .review-images { grid-column: 1 / -1; }
+.admin-dashboard-section:nth-child(2) .review-images img, .admin-dashboard-section:nth-child(2) .review-images .photo-placeholder { height: 190px; }
+.admin-dashboard-section:nth-child(2) .review-times, .admin-dashboard-section:nth-child(2) .review-actions { grid-column: 1 / -1; }
+.admin-form-backdrop { position: fixed; inset: 0; z-index: 1100; display: grid; place-items: center; padding: 1rem; overflow-y: auto; background: rgb(10 20 34 / 68%); backdrop-filter: blur(3px); }
+.admin-form-modal { width: min(760px, 100%); max-height: calc(100vh - 2rem); overflow-y: auto; padding: clamp(1rem, 3vw, 1.6rem); box-shadow: 0 22px 70px rgb(0 0 0 / 35%); }
+.admin-form-modal-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
+.admin-form-modal-header h2 { margin: .15rem 0; }
+.admin-form-modal > section > h2 { margin-top: .3rem; }
+.admin-form-modal hr { margin: 1.5rem 0; border: 0; border-top: 1px solid #dce4ed; }
+.removal-confirm-backdrop { z-index: 1200; }
+.admin-confirm-modal { width: min(520px, 100%); padding: clamp(1.25rem, 3vw, 2rem); box-shadow: 0 22px 70px rgb(0 0 0 / 40%); }
+.admin-confirm-modal h2 { margin: .5rem 0; }
+.admin-confirm-modal p { line-height: 1.55; }
+.removal-employee-label { padding: .75rem; border-radius: 10px; background: #f3f6fa; }
+.admin-confirm-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: .75rem; margin-top: 1.25rem; }
+.admin-camera-backdrop { position: fixed; inset: 0; z-index: 1200; display: grid; place-items: center; padding: 1rem; overflow-y: auto; background: rgb(10 20 34 / 72%); backdrop-filter: blur(4px); }
+.admin-camera-modal { width: min(760px, 100%); max-height: calc(100vh - 2rem); overflow-y: auto; padding: clamp(1rem, 3vw, 1.5rem); box-shadow: 0 22px 70px rgb(0 0 0 / 40%); }
+.admin-enrollment-camera, .admin-enrollment-camera video { min-height: min(52vh, 440px); max-height: 56vh; }
+.camera-starting-message { margin: .25rem 0 .8rem; color: #526175; text-align: center; }
+.admin-payroll-history { margin-top: 1.25rem; }
+.admin-operation-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; align-items: end; }
+.admin-operation-form label { display: grid; gap: .4rem; }
+.admin-operation-form input, .admin-operation-form select { min-width: 0; width: 100%; }
+.admin-operation-form > button[type="submit"] { justify-self: start; }
+.camera-choice { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; }
+.selected-photo-name, .rate-note { margin: 0; color: #526175; }
+.employee-photo-camera { grid-column: 1 / -1; }
+.employee-photo-camera .camera-preview, .employee-photo-camera video { min-height: 260px; max-height: 45vh; }
+.success-message { padding: .8rem 1rem; border: 1px solid #7dc49b; border-radius: 8px; color: #14532d; background: #effaf2; }
+.payroll-result { display: grid; gap: .35rem; margin: 1rem 0; padding: 1rem; border-radius: 10px; background: #effaf2; color: #14532d; }
+.admin-operations h3 { margin: 1.5rem 0 .6rem; }
+.lookup-results { max-height: min(45vh, 420px); margin-top: 1rem; border: 1px solid #e0e7f0; border-radius: 10px; }
+.lookup-results table { width: 100%; min-width: 560px; border-collapse: collapse; }
+.lookup-results th, .lookup-results td { padding: .75rem; border-bottom: 1px solid #e0e7f0; text-align: left; }
+.attendance-status { display: inline-flex; padding: .2rem .55rem; border-radius: 999px; background: #eef2f7; color: #526175; font-size: .82rem; font-weight: 700; }
+.attendance-status.status-present { background: #eaf7ef; color: #166534; }
+.attendance-status.status-incomplete { background: #fff7e6; color: #9a6700; }
+.attendance-status.status-absent { background: #f1f3f6; color: #536174; }
 .kiosk-modal-backdrop { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 1rem; overflow-y: auto; background: rgb(10 20 34 / 68%); backdrop-filter: blur(3px); }
 .kiosk-modal { width: min(720px, 100%); max-height: calc(100vh - 2rem); overflow-y: auto; margin: auto; padding: clamp(1rem, 3vw, 1.5rem); border-radius: 18px; background: white; box-shadow: 0 22px 70px rgb(0 0 0 / 35%); }
 .kiosk-modal .kiosk-camera, .kiosk-modal .kiosk-camera video { min-height: min(42vh, 360px); max-height: 48vh; }
@@ -892,9 +954,26 @@ select:disabled {
 .kiosk-result-modal .kiosk-selected { justify-content: center; text-align: left; }
 .kiosk-result-modal h2 { font-size: clamp(1.45rem, 4vw, 2rem); }
 @media (max-width: 680px) {
-  .kiosk-page, .admin-panel-page { width: min(100% - 1rem, 580px); margin-top: .5rem; }
+  .kiosk-page { width: min(100% - 1rem, 580px); margin-top: .5rem; }
+  .admin-panel-page { width: calc(100% - 1rem); max-width: none; margin: .5rem auto 1.5rem; }
   .kiosk-header { align-items: flex-start; flex-direction: column; }
   .kiosk-header-actions { justify-content: flex-start; flex-wrap: wrap; }
+  .admin-dashboard-header { align-items: stretch; padding: 1rem; }
+  .admin-dashboard-header > div:first-child { min-width: 0; }
+  .admin-header-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+  .admin-header-actions button { width: 100%; min-height: 46px; padding-inline: .55rem; font-size: .88rem; }
+  .admin-summary-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
+  .admin-summary-card { padding: .85rem; }
+  .admin-summary-card strong { font-size: 1.65rem; }
+  .admin-dashboard-grid { grid-template-columns: minmax(0, 1fr); gap: .8rem; }
+  .admin-dashboard-section, .admin-dashboard-section:nth-child(2), .admin-dashboard-section:nth-child(3) { grid-column: 1; }
+  .admin-dashboard-section:nth-child(2) .review-card { display: block; }
+  .admin-dashboard-section:nth-child(2) .review-images { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-dashboard-section:nth-child(2) .review-images img, .admin-dashboard-section:nth-child(2) .review-images .photo-placeholder { height: 145px; }
+  .admin-dashboard-section .section-heading { align-items: flex-start; flex-wrap: wrap; gap: .65rem; }
+  .admin-dashboard-section .section-heading > button { flex: 0 0 auto; }
+  .admin-dashboard-section .panel { padding: .9rem; }
+  .admin-dashboard-section table { min-width: 540px; }
   .kiosk-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
   .kiosk-employee-card { min-height: 210px; padding: .7rem; }
   .kiosk-photo { width: min(100%, 130px); height: 130px; }
@@ -904,4 +983,12 @@ select:disabled {
   .kiosk-modal .kiosk-camera, .kiosk-modal .kiosk-camera video { min-height: 34vh; max-height: 42vh; }
   .review-images img, .review-images .photo-placeholder { height: 170px; }
   .review-times { grid-template-columns: 1fr; }
+  .admin-operation-form { grid-template-columns: 1fr; }
+  .admin-header-actions { justify-content: flex-start; }
+  .admin-form-backdrop { padding: .5rem; }
+  .admin-form-modal { max-height: calc(100vh - 1rem); padding: .9rem; }
+  .admin-camera-backdrop { padding: .5rem; }
+  .admin-camera-modal { max-height: calc(100vh - 1rem); padding: .9rem; }
+  .admin-enrollment-camera, .admin-enrollment-camera video { min-height: 38vh; max-height: 48vh; }
+  .employee-photo-camera .camera-preview, .employee-photo-camera video { min-height: 210px; }
 }
