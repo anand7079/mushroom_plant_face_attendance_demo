@@ -39,7 +39,7 @@ Create a Docker web service from the repository root. Render should detect the r
 | `CORS_ALLOWED_ORIGINS` | `https://mushroom-plant-face-attendance-demo.vercel.app` |
 | `JWT_SECRET` | Generate a unique high-entropy production secret; keep only in Render |
 | `FACE_ENCRYPTION_KEY` | Generate and securely retain a unique production encryption key accepted by the app; keep only in Render and back it up securely because existing encrypted face data depends on it |
-| `FACE_ENCRYPTION_KEY_VERSION` | `v1` for the initial deployment; increment only as part of a planned key rotation |
+| `FACE_ENCRYPTION_KEY_VERSION` | `v2` for deterministic key derivation; keep it aligned with the application version |
 | `FACE_SERVICE_BASE_URL` | `https://mushroom-plant-python-face-service-1.onrender.com` |
 | `FACE_SERVICE_API_KEY` | The same key configured as `SERVICE_API_KEY` in the Python Render service; store as a secret |
 | `COOKIE_SECURE` | `true` in production HTTPS |
@@ -47,6 +47,8 @@ Create a Docker web service from the repository root. Render should detect the r
 Optional tuning variables include `FACE_SERVICE_CONNECT_TIMEOUT`, `FACE_SERVICE_READ_TIMEOUT`, `JWT_ISSUER`, `JWT_ACCESS_TOKEN_TTL_SECONDS`, `ADMIN_PANEL_TOKEN_TTL_SECONDS`, and `KIOSK_SESSION_TTL_DAYS`. The backend listens on Render's `PORT`. Do not use the development fallback values from `application.properties` in production.
 
 Spring Boot validates the schema and Flyway runs migrations at startup. The Neon database must be reachable from Render and support PostgreSQL SSL. Current migrations are in `src/main/resources/db/migration`; do not rewrite migrations already applied to a deployed database.
+
+Set `FACE_ENCRYPTION_KEY_VERSION` to `v2` in Render for deterministic face-data encryption across Render restarts. Face embeddings and photos encrypted by the earlier random-derived key may need to be re-enrolled because those ciphertexts cannot be decrypted after the original process key is lost. Keep the configured `FACE_ENCRYPTION_KEY` stable for all future restarts.
 
 Company creation and initial admin provisioning are controlled database operations only. There is no public registration endpoint or startup bootstrap. For a new company, an authorized database operator runs `src/main/resources/db/migration` through the normal Flyway deployment, then uses `docs/sqlScripts/registerCompanyAndAdmin.sql` as the reviewed SQL template to insert the company and first admin. Existing company and admin rows remain in the shared Neon database. Admin login selects the active company account whose email and password match; credentials that match multiple company admins are rejected as ambiguous.
 
