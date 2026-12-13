@@ -31,4 +31,11 @@ public class HealthController {
         HttpStatus status = databaseUp ? HttpStatus.OK : HttpStatus.SERVICE_UNAVAILABLE;
         return ResponseEntity.status(status).body(body);
     }
+
+    @GetMapping("/health/python")
+    public ResponseEntity<Map<String, Object>> pythonHealth() {
+        boolean up = healthService.isPythonServiceUp();
+        return ResponseEntity.status(up ? HttpStatus.OK : HttpStatus.SERVICE_UNAVAILABLE)
+                .body(Map.of("service", "python-face", "status", up ? "UP" : "DOWN"));
+    }
 }

@@ -223,7 +223,7 @@ public class FaceAttendanceVerificationService {
                                String entityType, UUID entityId, String reason) {
         UUID actorUserId = null;
         if (actorEmail != null) {
-            AppUser actor = appUserRepository.findByEmail(actorEmail.toLowerCase().trim()).orElse(null);
+            AppUser actor = appUserRepository.findByCompanyIdAndEmail(companyId, actorEmail.toLowerCase().trim()).orElse(null);
             if (actor != null) {
                 actorUserId = actor.getId();
             }

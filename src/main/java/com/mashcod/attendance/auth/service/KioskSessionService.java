@@ -35,7 +35,6 @@ public class KioskSessionService {
 
     @Transactional
     public IssuedSession create(UUID userId) {
-        jdbc.update("UPDATE auth_sessions SET revoked_at=CURRENT_TIMESTAMP WHERE user_id=? AND revoked_at IS NULL", userId);
         String token = newRefreshToken();
         OffsetDateTime expiry = OffsetDateTime.now().plusDays(ttlDays);
         jdbc.update("INSERT INTO auth_sessions (user_id, refresh_token_hash, expires_at) VALUES (?, ?, ?)",
@@ -66,7 +65,7 @@ public class KioskSessionService {
     }
 
     private LoginResponse response(AppUser user) {
-        String token = jwt.generateToken(user.getEmail(), user.getRole(),
+        String token = jwt.generateToken(user.getId().toString(), user.getRole(),
                 user.getCompanyId() == null ? null : user.getCompanyId().toString());
         return new LoginResponse(token, "Bearer", 900,
                 new AuthUserResponse(user.getId(), user.getEmail(), user.getRole(),

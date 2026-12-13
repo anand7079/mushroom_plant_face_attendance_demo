@@ -61,7 +61,7 @@ public class FaceAttendanceController {
 
         UUID companyId = UUID.fromString(userDetails.getCompanyId());
 
-        AppUser appUser = appUserRepository.findByEmail(userDetails.getUsername().toLowerCase().trim())
+        AppUser appUser = appUserRepository.findById(UUID.fromString(userDetails.getId()))
                 .orElseThrow(() -> new EmployeeNotFoundException(
                         "Employee not found for user: " + userDetails.getUsername()));
 

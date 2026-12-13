@@ -80,9 +80,11 @@ public class AuthController {
     @PostMapping("/reauth")
     public AdminPanelToken reauthenticate(@AuthenticationPrincipal UserDetails currentUser,
                                           @Valid @RequestBody LoginRequest credentials) {
-        LoginResponse authenticated = authService.login(credentials);
+        var identity = (com.mashcod.attendance.security.user.CustomUserDetails) currentUser;
+        LoginResponse authenticated = authService.reauthenticateForCompany(credentials,
+                java.util.UUID.fromString(identity.getCompanyId()));
         if (authenticated.getUser() == null || !"ADMIN".equals(authenticated.getUser().getRole())
-                || !authenticated.getUser().getEmail().equalsIgnoreCase(currentUser.getUsername())) {
+                || !authenticated.getUser().getId().toString().equals(identity.getId())) {
             throw new AccessDeniedException("The credentials must belong to the signed-in administrator");
         }
         return new AdminPanelToken(jwtService.generateAdminPanelToken(currentUser.getUsername(),
@@ -90,6 +92,7 @@ public class AuthController {
     }
 
     public record AdminPanelToken(String token, long expiresInSeconds) {}
+
 
     private ResponseCookie cookie(String value, long maxAge) {
         return ResponseCookie.from("kiosk_refresh", value)
@@ -104,7 +107,7 @@ public class AuthController {
     })
     @GetMapping("/me")
     public ResponseEntity<AuthUserResponse> getCurrentUser(@AuthenticationPrincipal UserDetails userDetails) {
-        AuthUserResponse user = authService.getCurrentUser(userDetails.getUsername());
+        AuthUserResponse user = authService.getCurrentUser(((com.mashcod.attendance.security.user.CustomUserDetails) userDetails).getId());
         return ResponseEntity.ok(user);
     }
 }

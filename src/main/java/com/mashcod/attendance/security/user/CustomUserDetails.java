@@ -11,6 +11,7 @@ import java.util.Collections;
 public class CustomUserDetails implements UserDetails {
 
     private final String username;
+    private final String id;
     private final String password;
     private final String role;
     private final String companyId;
@@ -18,6 +19,7 @@ public class CustomUserDetails implements UserDetails {
 
     public CustomUserDetails(AppUser appUser) {
         this.username = appUser.getEmail();
+        this.id = appUser.getId().toString();
         this.password = appUser.getPasswordHash();
         this.role = appUser.getRole();
         this.companyId = appUser.getCompanyId() != null ? appUser.getCompanyId().toString() : null;
@@ -46,6 +48,8 @@ public class CustomUserDetails implements UserDetails {
     public String getCompanyId() {
         return companyId;
     }
+
+    public String getId() { return id; }
 
     @Override
     public boolean isAccountNonExpired() {

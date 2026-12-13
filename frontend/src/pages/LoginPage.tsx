@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/authState";
 import LoginForm from "../components/auth/LoginForm";
 import type { Role } from "../types/auth";
+import ServiceStatus from "../components/auth/ServiceStatus";
 
 const ROLE_LANDING: Record<Role, string> = { ADMIN: "/kiosk", EMPLOYEE: "/kiosk" };
 
@@ -33,6 +34,7 @@ export default function LoginPage() {
           loading={loading}
           error={null}
         />
+        <ServiceStatus />
       </section>
     </main>
   );
