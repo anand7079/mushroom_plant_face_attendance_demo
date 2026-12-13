@@ -992,8 +992,15 @@ select:disabled {
   .admin-enrollment-camera, .admin-enrollment-camera video { min-height: 38vh; max-height: 48vh; }
   .employee-photo-camera .camera-preview, .employee-photo-camera video { min-height: 210px; }
 }
-.service-status { display: grid; gap: .6rem; margin-top: 1.25rem; padding: 1rem; border: 1px solid #e0e7f0; border-radius: 10px; }
-.service-status h2 { margin: 0; font-size: 1rem; }
-.service-status > div { display: flex; justify-content: space-between; align-items: center; gap: .75rem; }
-.service-status strong { margin-left: .25rem; }
-.service-status button { padding: .45rem .7rem; }
+.service-status { display: flex; align-items: center; flex-wrap: wrap; gap: .85rem; margin: 1rem 0; padding: 1rem; border: 1px solid #d7dee8; border-radius: 14px; background: #fff; }
+.service-refresh { display: inline-flex; align-items: center; gap: .65rem; min-height: 64px; padding: .65rem 1.1rem; border: 0; border-radius: 12px; color: #fff; background: #18324f; cursor: pointer; }
+.service-refresh:disabled { cursor: wait; opacity: .8; }
+.service-refresh > span { display: inline-block; font-size: 2.4rem; line-height: 1; }
+.service-refresh:disabled > span { animation: service-spin 1.2s linear infinite; }
+.service-count, .service-details { margin: 0; }
+.service-count { font-size: 1.2rem; font-weight: 800; }
+.service-details { color: #526175; }
+.service-status.all-up .service-count { color: #166534; }
+.service-status.part-up .service-count { color: #9a6700; }
+.service-status.all-down .service-count { color: #b42318; }
+@keyframes service-spin { to { transform: rotate(360deg); } }

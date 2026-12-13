@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/authState";
 import AuthenticatedImage from "../components/common/AuthenticatedImage";
+import ServiceStatus from "../components/auth/ServiceStatus";
 import CameraPreview from "../components/attendance/CameraPreview";
 import { useCamera } from "../hooks/useCamera";
 import { getEmployeeAttendanceState, listKioskEmployees, submitKioskCapture, type KioskAttendanceResult, type KioskEmployee } from "../services/kioskService";
@@ -33,10 +34,13 @@ export default function KioskPage() {
 
   const refreshEmployees = useCallback(async () => {
     setLoadingEmployees(true);
+    setError(null);
     try { setEmployees(await listKioskEmployees()); }
     catch { setError("Could not load employees. Check the server connection and ensure employees are enrolled with a photo."); }
     finally { setLoadingEmployees(false); }
   }, []);
+
+  const handleJavaUp = useCallback(() => { void refreshEmployees(); }, [refreshEmployees]);
 
   useEffect(() => {
     let active = true;
@@ -114,6 +118,8 @@ export default function KioskPage() {
           <button type="button" className="button-secondary" onClick={handleLogout}>Log out</button>
         </div>
       </header>
+
+      <ServiceStatus onJavaUp={handleJavaUp} />
 
       {error && <p className="error-message" role="alert">{error}</p>}
       {loadingEmployees ? <p className="panel">Loading employees…</p> : employees.length === 0 ?

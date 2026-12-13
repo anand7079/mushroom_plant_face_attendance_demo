@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { listEmployees } from "../../services/employeeService";
 import LoadingSpinner from "../../components/common/LoadingSpinner";
@@ -19,6 +19,7 @@ export default function DashboardPage() {
   const [error, setError] = useState<string | null>(null);
   const [reloadAttempt, setReloadAttempt] = useState(0);
   const navigate = useNavigate();
+  const handleJavaUp = useCallback(() => setReloadAttempt((attempt) => attempt + 1), []);
 
   useEffect(() => {
     let cancelled = false;
@@ -57,15 +58,15 @@ export default function DashboardPage() {
   }, [reloadAttempt]);
 
   if (loading) {
-    return <LoadingSpinner message="Loading dashboard..." />;
+    return <><ServiceStatus onJavaUp={handleJavaUp} /><LoadingSpinner message="Loading dashboard..." /></>;
   }
 
   if (error) {
-    return <ErrorState message={error} onRetry={() => setReloadAttempt((attempt) => attempt + 1)} />;
+    return <><ServiceStatus onJavaUp={handleJavaUp} /><ErrorState message={error} onRetry={() => setReloadAttempt((attempt) => attempt + 1)} /></>;
   }
 
   if (!metrics) {
-    return <EmptyState message="No dashboard data available." />;
+    return <><ServiceStatus onJavaUp={handleJavaUp} /><EmptyState message="No dashboard data available." /></>;
   }
 
   return (
@@ -74,7 +75,7 @@ export default function DashboardPage() {
         <h1>Admin Dashboard</h1>
         <p>Welcome back. Here is an overview of your attendance system.</p>
       </div>
-      <ServiceStatus />
+      <ServiceStatus onJavaUp={handleJavaUp} />
 
       <div className="stat-grid">
         <StatCard label="Total Employees" value={metrics.totalEmployees} />
