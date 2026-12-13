@@ -67,9 +67,11 @@ apiClient.interceptors.response.use(
         const token = await refreshAccessToken();
         original.headers.Authorization = `Bearer ${token}`;
         return await apiClient(original);
-      } catch {
-        setAccessToken(null);
-        if (onAuthFailure) onAuthFailure();
+      } catch (refreshError) {
+        if (axios.isAxiosError(refreshError) && refreshError.response?.status === 401) {
+          setAccessToken(null);
+          if (onAuthFailure) onAuthFailure();
+        }
       }
     } else if (error.response?.status === 401 && !isSessionEndpoint && onAuthFailure) {
       onAuthFailure();

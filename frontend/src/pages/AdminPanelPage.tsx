@@ -3,6 +3,7 @@ import axios from "axios";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/authState";
 import AuthenticatedImage from "../components/common/AuthenticatedImage";
+import ServiceStatus from "../components/auth/ServiceStatus";
 import AdminOperationsPanel from "../components/admin/AdminOperationsPanel";
 import { reauthenticateAdmin } from "../services/authService";
 import { getApiErrorMessage } from "../services/apiClient";
@@ -121,6 +122,7 @@ export default function AdminPanelPage() {
         <button type="button" className="button-secondary" onClick={handleLogout}>Log out</button>
       </div>
     </header>
+    <ServiceStatus />
     {!adminPanelToken ? <form className="panel reauth-panel" onSubmit={unlock}>
       <h2>Administrator verification required</h2><p>Enter the admin credentials again to open attendance reports and review failed captures.</p>
       <label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="username" /></label>
