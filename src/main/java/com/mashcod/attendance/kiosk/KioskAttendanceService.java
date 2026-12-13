@@ -239,7 +239,7 @@ public class KioskAttendanceService {
                         companyId, attempt.getEmployeeId(), attempt.getWorkDate(), attempt.getEventType(), PENDING);
         if (pendingGroup.isEmpty()) throw new IllegalStateException("Attendance attempts are no longer pending review");
         AttendanceAttempt firstAttempt = pendingGroup.get(0);
-        AppUser actor = users.findByEmail(actorEmail.toLowerCase().trim()).orElseThrow();
+        AppUser actor = users.findByCompanyIdAndEmail(companyId, actorEmail.toLowerCase().trim()).orElseThrow();
         OffsetDateTime reviewedAt = OffsetDateTime.now(zoneFor(companyId));
         for (AttendanceAttempt pendingAttempt : pendingGroup) {
             pendingAttempt.setReviewedByUserId(actor.getId());
@@ -444,7 +444,7 @@ public class KioskAttendanceService {
     }
 
     private void writeAudit(UUID companyId, String actorEmail, String action, String reason) {
-        UUID actorId = users.findByEmail(actorEmail.toLowerCase().trim()).map(AppUser::getId).orElse(null);
+        UUID actorId = users.findByCompanyIdAndEmail(companyId, actorEmail.toLowerCase().trim()).map(AppUser::getId).orElse(null);
         jdbc.update("INSERT INTO audit_logs (id, company_id, actor_user_id, action, entity_type, entity_id, reason, metadata) " +
                 "VALUES (gen_random_uuid(), ?, ?, ?, 'ATTENDANCE', NULL, ?, '{}'::jsonb)", companyId, actorId, action, reason);
     }

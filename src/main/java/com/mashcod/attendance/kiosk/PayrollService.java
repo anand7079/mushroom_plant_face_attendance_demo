@@ -89,7 +89,7 @@ public class PayrollService {
         BigDecimal hours = BigDecimal.valueOf(completedSeconds)
                 .divide(BigDecimal.valueOf(3600), 2, RoundingMode.HALF_UP);
         BigDecimal amount = hours.multiply(HOURLY_RATE).setScale(2, RoundingMode.HALF_UP);
-        AppUser actor = users.findByEmail(actorEmail.toLowerCase().trim()).orElse(null);
+        AppUser actor = users.findByCompanyIdAndEmail(companyId, actorEmail.toLowerCase().trim()).orElse(null);
         PayrollRecord record = new PayrollRecord();
         record.setCompanyId(companyId);
         record.setEmployeeId(employeeId);

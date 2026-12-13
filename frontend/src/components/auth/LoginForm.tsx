@@ -73,7 +73,7 @@ export default function LoginForm({ onLogin, loading, error }: LoginFormProps) {
       </button>
 
       <p className="hint">
-        Admin and Employee users sign in with the same form. The server determines your role.
+        Sign in with the email and password assigned by your company administrator.
       </p>
     </form>
   );

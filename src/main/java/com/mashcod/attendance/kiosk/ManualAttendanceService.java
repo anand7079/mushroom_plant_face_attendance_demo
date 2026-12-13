@@ -79,7 +79,7 @@ public class ManualAttendanceService {
         events.save(checkIn);
         events.save(checkOut);
 
-        AppUser actor = users.findByEmail(actorEmail.toLowerCase().trim()).orElse(null);
+        AppUser actor = users.findByCompanyIdAndEmail(companyId, actorEmail.toLowerCase().trim()).orElse(null);
         OffsetDateTime reviewedAt = OffsetDateTime.now(zone);
         for (AttendanceAttempt attempt : attempts.findByCompanyIdAndEmployeeIdAndWorkDateOrderByEventTimeAsc(
                 companyId, employeeId, workDate)) {

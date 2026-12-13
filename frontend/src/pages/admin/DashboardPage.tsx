@@ -7,6 +7,7 @@ import EmptyState from "../../components/common/EmptyState";
 import StatCard from "../../components/common/StatCard";
 import type { EmployeeSummary } from "../../types/employee";
 import { getApiErrorMessage } from "../../services/apiClient";
+import ServiceStatus from "../../components/auth/ServiceStatus";
 
 export default function DashboardPage() {
   const [metrics, setMetrics] = useState<{
@@ -73,6 +74,7 @@ export default function DashboardPage() {
         <h1>Admin Dashboard</h1>
         <p>Welcome back. Here is an overview of your attendance system.</p>
       </div>
+      <ServiceStatus />
 
       <div className="stat-grid">
         <StatCard label="Total Employees" value={metrics.totalEmployees} />
