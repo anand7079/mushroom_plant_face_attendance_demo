@@ -114,21 +114,46 @@ export default function AdminOperationsPanel({ adminPanelToken, onAuthorizationE
 
   const submitEmployee = async (event: FormEvent) => {
     event.preventDefault(); setError(null); setSuccess(null); setEmployeeBusy(true);
+    const employeeCode = employeeForm.employeeCode.trim();
+    const existingEmployeeIds = new Set(employees
+      .filter((employee) => employee.employeeCode.toLowerCase() === employeeCode.toLowerCase())
+      .map((employee) => employee.id));
+    const resetEmployeeForm = () => {
+      setEmployeeForm({ employeeCode: "", fullName: "", department: "", designation: "", joiningDate: "" });
+      setPhoto(null);
+    };
     try {
       const result = await createKioskEmployee({
-        employeeCode: employeeForm.employeeCode.trim(), fullName: employeeForm.fullName.trim(),
+        employeeCode, fullName: employeeForm.fullName.trim(),
         department: employeeForm.department.trim() || undefined,
         designation: employeeForm.designation.trim() || undefined,
         joiningDate: employeeForm.joiningDate || undefined,
       }, photo, adminPanelToken);
-      const updatedEmployees = await getEmployeeOptions(adminPanelToken);
-      setEmployeeForm({ employeeCode: "", fullName: "", department: "", designation: "", joiningDate: "" });
-      setPhoto(null);
-      setEmployees(updatedEmployees);
+      resetEmployeeForm();
       setSuccess(result.faceEnrolled
         ? `${result.employee.employeeCode} was created and the face photo was enrolled.`
         : `${result.employee.employeeCode} was created. Add a face photo later before kiosk attendance.`);
-    } catch (cause) { setError(apiError(cause, "Could not create the employee. Check the employee code and face-service connection.", onAuthorizationExpired)); }
+      try { setEmployees(await getEmployeeOptions(adminPanelToken)); }
+      catch { setError("Employee created successfully, but the employee list could not refresh. Reload the page to see the updated list."); }
+    } catch (cause) {
+      // If the create response was lost after the database commit, reconcile by
+      // employee code before telling the administrator that creation failed.
+      try {
+        const updatedEmployees = await getEmployeeOptions(adminPanelToken);
+        setEmployees(updatedEmployees);
+        const created = updatedEmployees.find((employee) =>
+          employee.employeeCode.toLowerCase() === employeeCode.toLowerCase()
+          && !existingEmployeeIds.has(employee.id));
+        if (created) {
+          resetEmployeeForm();
+          setSuccess(`${created.employeeCode} was added. The create response was interrupted; check that face enrollment completed.`);
+        } else {
+          setError(apiError(cause, "Could not create the employee. Check the employee code and face-service connection.", onAuthorizationExpired));
+        }
+      } catch {
+        setError(apiError(cause, "The server did not confirm whether the employee was created. Reload the employee list before retrying.", onAuthorizationExpired));
+      }
+    }
     finally { setEmployeeBusy(false); }
   };
 

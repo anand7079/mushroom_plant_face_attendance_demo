@@ -143,7 +143,9 @@ export async function createKioskEmployee(request: KioskEmployeeCreate, photo: F
   const form = new FormData();
   form.append("employee", new Blob([JSON.stringify(request)], { type: "application/json" }));
   if (photo) form.append("file", photo);
-  return (await apiClient.post("/api/v1/admin/kiosk/employees", form, { headers: { "X-Admin-Panel-Token": adminPanelToken } })).data;
+  return (await apiClient.post("/api/v1/admin/kiosk/employees", form, {
+    headers: { "X-Admin-Panel-Token": adminPanelToken }, timeout: 120_000,
+  })).data;
 }
 
 export async function replaceEmployeePhoto(employeeId: string, photo: File, adminPanelToken: string): Promise<void> {
