@@ -144,7 +144,7 @@ export async function createKioskEmployee(request: KioskEmployeeCreate, photo: F
   form.append("employee", new Blob([JSON.stringify(request)], { type: "application/json" }));
   if (photo) form.append("file", photo);
   return (await apiClient.post("/api/v1/admin/kiosk/employees", form, {
-    headers: { "X-Admin-Panel-Token": adminPanelToken }, timeout: 120_000,
+    headers: { "X-Admin-Panel-Token": adminPanelToken }, timeout: 180_000,
   })).data;
 }
 
