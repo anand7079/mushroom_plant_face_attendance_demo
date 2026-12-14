@@ -1,5 +1,6 @@
 import { apiClient } from "./apiClient";
 import type { LoginRequest, LoginResponse, AuthUser } from "../types/auth";
+import { refreshSession } from "./sessionRefresh";
 
 export async function login(request: LoginRequest): Promise<LoginResponse> {
   const response = await apiClient.post<LoginResponse>("/api/v1/auth/login", request);
@@ -7,16 +8,11 @@ export async function login(request: LoginRequest): Promise<LoginResponse> {
 }
 
 export async function refreshKioskSession(): Promise<LoginResponse> {
-  const response = await apiClient.post<LoginResponse>("/api/v1/auth/refresh", {});
-  return response.data;
+  return refreshSession();
 }
 
-let sessionRestore: Promise<LoginResponse> | null = null;
 export function restoreKioskSession(): Promise<LoginResponse> {
-  if (!sessionRestore) {
-    sessionRestore = refreshKioskSession().finally(() => { sessionRestore = null; });
-  }
-  return sessionRestore;
+  return refreshKioskSession();
 }
 
 export async function logoutKioskSession(): Promise<void> {

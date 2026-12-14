@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/authState";
 import AuthenticatedImage from "../components/common/AuthenticatedImage";
@@ -19,6 +19,10 @@ export default function KioskPage() {
   const [cameraStarting, setCameraStarting] = useState(false);
   const [clock, setClock] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const employeeRetryTimer = useRef<number | null>(null);
+  const employeeRequestInFlight = useRef(false);
+  const refreshEmployeesRef = useRef<() => void>(() => undefined);
+  const pageActive = useRef(true);
   const [{ stream, error: cameraError, isActive, videoRef }, { start, stop, capture }] = useCamera();
 
   const openCamera = useCallback(async () => {
@@ -33,22 +37,39 @@ export default function KioskPage() {
   }, [stop]);
 
   const refreshEmployees = useCallback(async () => {
+    if (employeeRequestInFlight.current) return;
+    employeeRequestInFlight.current = true;
+    if (employeeRetryTimer.current !== null) window.clearTimeout(employeeRetryTimer.current);
+    employeeRetryTimer.current = null;
     setLoadingEmployees(true);
     setError(null);
-    try { setEmployees(await listKioskEmployees()); }
-    catch { setError("Could not load employees. Check the server connection and ensure employees are enrolled with a photo."); }
-    finally { setLoadingEmployees(false); }
+    try {
+      const items = await listKioskEmployees();
+      if (pageActive.current) setEmployees(items);
+    }
+    catch {
+      if (pageActive.current) {
+        setError("Could not load employees yet. The kiosk will retry when the server is available.");
+        employeeRetryTimer.current = window.setTimeout(() => refreshEmployeesRef.current(), 8000);
+      }
+    } finally {
+      employeeRequestInFlight.current = false;
+      if (pageActive.current) setLoadingEmployees(false);
+    }
   }, []);
+  refreshEmployeesRef.current = () => { void refreshEmployees(); };
 
   const handleJavaUp = useCallback(() => { void refreshEmployees(); }, [refreshEmployees]);
 
   useEffect(() => {
-    let active = true;
-    listKioskEmployees().then((items) => { if (active) setEmployees(items); })
-      .catch(() => { if (active) setError("Could not load employees. Check the server connection and ensure employees are enrolled with a photo."); })
-      .finally(() => { if (active) setLoadingEmployees(false); });
-    return () => { active = false; stop(); };
-  }, [stop]);
+    pageActive.current = true;
+    void refreshEmployees();
+    return () => {
+      pageActive.current = false;
+      if (employeeRetryTimer.current !== null) window.clearTimeout(employeeRetryTimer.current);
+      stop();
+    };
+  }, [refreshEmployees, stop]);
 
   useEffect(() => {
     if (result?.status !== "PENDING_REVIEW") return;
@@ -122,7 +143,8 @@ export default function KioskPage() {
       <ServiceStatus onJavaUp={handleJavaUp} />
 
       {error && <p className="error-message" role="alert">{error}</p>}
-      {loadingEmployees ? <p className="panel">Loading employees…</p> : employees.length === 0 ?
+      {loadingEmployees ? <p className="panel">Loading employees…</p> : error && employees.length === 0 ?
+        <p className="panel">Kiosk employees could not be loaded yet. Retrying automatically…</p> : employees.length === 0 ?
         <p className="panel">No employees are enrolled with a kiosk photo yet. Enroll or re-enroll their faces from Employee Management.</p> :
         <section className="kiosk-grid" aria-label="Employees">
           {employees.map((employee) => (

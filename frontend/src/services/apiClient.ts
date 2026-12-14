@@ -2,6 +2,7 @@ import axios, { type AxiosError, type InternalAxiosRequestConfig } from "axios";
 import { env } from "../config/env";
 import { getAccessToken } from "../auth/tokenStore";
 import { setAccessToken } from "../auth/tokenStore";
+import { refreshSession } from "./sessionRefresh";
 
 export const apiClient = axios.create({
   baseURL: env.apiBaseUrl,
@@ -18,18 +19,8 @@ export function setAuthFailureHandler(handler: () => void): void {
   onAuthFailure = handler;
 }
 
-let refreshInFlight: Promise<string> | null = null;
 function refreshAccessToken(): Promise<string> {
-  if (!refreshInFlight) {
-    refreshInFlight = axios.post<{ accessToken: string }>(
-      `${env.apiBaseUrl}/api/v1/auth/refresh`, {},
-      { withCredentials: true, headers: { Accept: "application/json" } },
-    ).then((response) => {
-      setAccessToken(response.data.accessToken);
-      return response.data.accessToken;
-    }).finally(() => { refreshInFlight = null; });
-  }
-  return refreshInFlight;
+  return refreshSession().then((response) => response.accessToken);
 }
 
 export function getApiErrorMessage(error: unknown, fallback: string): string {
