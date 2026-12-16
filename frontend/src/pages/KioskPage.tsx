@@ -5,7 +5,7 @@ import AuthenticatedImage from "../components/common/AuthenticatedImage";
 import ServiceStatus from "../components/auth/ServiceStatus";
 import CameraPreview from "../components/attendance/CameraPreview";
 import { useCamera } from "../hooks/useCamera";
-import { getEmployeeAttendanceState, listKioskEmployees, submitKioskCapture, type KioskAttendanceResult, type KioskEmployee } from "../services/kioskService";
+import { getEmployeeAttendanceState, getKioskCaptureResult, listKioskEmployees, submitKioskCapture, type KioskAttendanceResult, type KioskEmployee } from "../services/kioskService";
 import { generateIdempotencyKey, blobToFile } from "../types/capture";
 
 export default function KioskPage() {
@@ -23,6 +23,7 @@ export default function KioskPage() {
   const employeeRequestInFlight = useRef(false);
   const refreshEmployeesRef = useRef<(force?: boolean) => void>(() => undefined);
   const reloadAfterCurrentRequest = useRef(false);
+  const recoveryInFlight = useRef(false);
   const pageActive = useRef(true);
   const [{ stream, error: cameraError, isActive, facingMode, videoRef }, { start, stop, capture, switchCamera }] = useCamera();
 
@@ -94,6 +95,41 @@ export default function KioskPage() {
   }, [result]);
 
   useEffect(() => {
+    if (loadingEmployees || recoveryInFlight.current) return;
+    const saved = sessionStorage.getItem("kiosk-attendance-recovery");
+    if (!saved) return;
+    let pending: { employeeId: string; idempotencyKey: string };
+    try { pending = JSON.parse(saved) as { employeeId: string; idempotencyKey: string }; }
+    catch { sessionStorage.removeItem("kiosk-attendance-recovery"); return; }
+    if (!pending.employeeId || !pending.idempotencyKey) {
+      sessionStorage.removeItem("kiosk-attendance-recovery");
+      return;
+    }
+    recoveryInFlight.current = true;
+    setError("Checking for a saved attendance result from the previous connection…");
+    void (async () => {
+      try {
+        for (let attempt = 0; attempt < 30 && pageActive.current; attempt += 1) {
+          try {
+            const recovered = await getKioskCaptureResult(pending.employeeId, pending.idempotencyKey);
+            const employee = employees.find((item) => item.id === pending.employeeId);
+            if (employee) {
+              setSelected(employee);
+              setResult(recovered);
+              setError(null);
+              sessionStorage.removeItem("kiosk-attendance-recovery");
+              await refreshEmployees(true);
+              return;
+            }
+          } catch { /* Java may still be starting or the original capture may still be saving. */ }
+          await new Promise((resolve) => window.setTimeout(resolve, 4000));
+        }
+        if (pageActive.current) setError("The previous attendance result is not available yet. Keep this page open or refresh to check again.");
+      } finally { recoveryInFlight.current = false; }
+    })();
+  }, [employees, loadingEmployees, refreshEmployees]);
+
+  useEffect(() => {
     if (!selected) return;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -135,9 +171,12 @@ export default function KioskPage() {
       if (!image) throw new Error("Camera is not ready. Wait for the preview and try again.");
       const file = blobToFile(image, `attendance-${Date.now()}.jpg`);
       stop();
-      const response = await submitKioskCapture(selected.id, file, generateIdempotencyKey());
+      const idempotencyKey = generateIdempotencyKey();
+      sessionStorage.setItem("kiosk-attendance-recovery", JSON.stringify({ employeeId: selected.id, idempotencyKey }));
+      const response = await submitKioskCapture(selected.id, file, idempotencyKey);
       setResult(response);
-      if (response.status === "VERIFIED" || response.status === "PENDING_REVIEW") await refreshEmployees();
+      sessionStorage.removeItem("kiosk-attendance-recovery");
+      if (["VERIFIED", "PENDING_REVIEW", "REJECTED"].includes(response.status)) await refreshEmployees();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Attendance could not be submitted.");
     } finally { setBusy(false); }
@@ -179,7 +218,7 @@ export default function KioskPage() {
         </section>}
 
       {selected && <div className="kiosk-modal-backdrop">
-        <section className={`kiosk-modal ${result ? "kiosk-result-modal" : "kiosk-capture"} ${result ? result.status === "VERIFIED" ? "kiosk-result-success" : result.status === "PENDING_REVIEW" ? "kiosk-result-failed" : "kiosk-result-wait" : "panel"}`}
+        <section className={`kiosk-modal ${result ? "kiosk-result-modal" : "kiosk-capture"} ${result ? result.status === "VERIFIED" ? "kiosk-result-success" : result.status === "PENDING_REVIEW" || result.status === "REJECTED" ? "kiosk-result-failed" : "kiosk-result-wait" : "panel"}`}
           role="dialog" aria-modal="true" aria-labelledby="kiosk-modal-title">
           <div className="kiosk-selected"><AuthenticatedImage src={selected.enrolledPhotoUrl} alt={`Enrolled photo of ${selected.fullName}`} className="kiosk-selected-photo" />
             <div><h2 id="kiosk-modal-title">{selected.fullName}</h2><p>{selected.employeeCode} · {result?.eventType ?? selected.nextEventType}</p></div></div>
@@ -195,9 +234,9 @@ export default function KioskPage() {
               <button type="button" className="button-secondary" disabled={busy} onClick={closeCapture}>Cancel</button>
             </div>
           </> : <div role="status">
-            <div className="kiosk-result-icon" aria-hidden="true">{result.status === "VERIFIED" ? "✓" : result.status === "PENDING_REVIEW" ? "×" : "⌛"}</div>
-            <h2>{result.status === "VERIFIED" ? `${result.eventType === "CHECK_IN" ? "Check in" : "Check out"} recorded` : result.status === "PENDING_REVIEW" ? "Verification failed" : result.status.replaceAll("_", " ")}</h2>
-            <p>{result.status === "VERIFIED" ? "Attendance recorded successfully." : result.status === "PENDING_REVIEW" ? `This attempt has been sent to the administrator for review. Retry before ${result.retryUntil ? new Date(result.retryUntil).toLocaleTimeString() : "the retry window ends"}.` : result.reasonCode === "TOO_EARLY" || result.status === "RETRY_WINDOW_CLOSED" ? `Next action available ${result.eligibleAt ? new Date(result.eligibleAt).toLocaleString() : "later"}.` : result.reasonCode || "Please ask the administrator."}</p>
+            <div className="kiosk-result-icon" aria-hidden="true">{result.status === "VERIFIED" ? "✓" : result.status === "PENDING_REVIEW" || result.status === "REJECTED" ? "×" : "⌛"}</div>
+            <h2>{result.status === "VERIFIED" ? `${result.eventType === "CHECK_IN" ? "Check in" : "Check out"} recorded` : result.status === "PENDING_REVIEW" ? "Verification failed" : result.status === "REJECTED" ? "Attempt rejected" : result.status.replaceAll("_", " ")}</h2>
+            <p>{result.status === "VERIFIED" ? "Attendance recorded successfully." : result.status === "PENDING_REVIEW" ? `This attempt has been sent to the administrator for review. Retry before ${result.retryUntil ? new Date(result.retryUntil).toLocaleTimeString() : "the retry window ends"}.` : result.status === "REJECTED" ? "The administrator rejected this attempt. You can submit this attendance action again today." : result.reasonCode === "TOO_EARLY" || result.status === "RETRY_WINDOW_CLOSED" ? `Next action available ${result.eligibleAt ? new Date(result.eligibleAt).toLocaleString() : "later"}.` : result.reasonCode || "Please ask the administrator."}</p>
             <div className="kiosk-actions">
               {result.status === "PENDING_REVIEW" && result.retryUntil && clock < new Date(result.retryUntil).getTime() && <button type="button" onClick={() => { setResult(null); void openCamera(); }}>Try again</button>}
               {result.status === "PENDING_REVIEW" && result.retryUntil && clock >= new Date(result.retryUntil).getTime() && <p>Retry window closed. The administrator will review this attempt.</p>}
