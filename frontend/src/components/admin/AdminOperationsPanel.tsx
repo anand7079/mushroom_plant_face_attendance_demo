@@ -48,9 +48,10 @@ export default function AdminOperationsPanel({ adminPanelToken, onAuthorizationE
   const [employeeForm, setEmployeeForm] = useState({ employeeCode: "", fullName: "", department: "", designation: "", joiningDate: "" });
   const [photo, setPhoto] = useState<File | null>(null);
   const [cameraStarting, setCameraStarting] = useState(false);
+  const [requestedFacingMode, setRequestedFacingMode] = useState<"user" | "environment">("environment");
   const [cameraVisible, setCameraVisible] = useState(false);
   const [cameraTarget, setCameraTarget] = useState<"enrollment" | "replacement">("enrollment");
-  const [{ stream, error: cameraError, isActive, videoRef }, { start, stop, capture }] = useCamera();
+  const [{ stream, error: cameraError, isActive, facingMode, videoRef }, { start, stop, capture }] = useCamera();
   const [manualEmployeeId, setManualEmployeeId] = useState("");
   const [manualDate, setManualDate] = useState(localDate);
   const [manualIn, setManualIn] = useState("");
@@ -86,12 +87,22 @@ export default function AdminOperationsPanel({ adminPanelToken, onAuthorizationE
 
   useEffect(() => () => stop(), [stop]);
 
-  const openCamera = async (target: "enrollment" | "replacement") => {
+  const openCamera = async (target: "enrollment" | "replacement", facing: "user" | "environment" = "environment") => {
     setCameraTarget(target);
+    setRequestedFacingMode(facing);
     setError(null); setCameraStarting(true); setCameraVisible(true);
-    const ok = await start("user");
+    const ok = await start(facing);
     setCameraStarting(false);
     if (!ok) setError(cameraError ?? "Could not open the camera. Check browser camera permission.");
+  };
+
+  const toggleCamera = async () => {
+    if (cameraStarting || !isActive) return;
+    const nextFacingMode = requestedFacingMode === "user" ? "environment" : "user";
+    setCameraStarting(true);
+    setRequestedFacingMode(nextFacingMode);
+    try { await start(nextFacingMode); }
+    finally { setCameraStarting(false); }
   };
 
   const captureEmployeePhoto = async () => {
@@ -357,7 +368,10 @@ export default function AdminOperationsPanel({ adminPanelToken, onAuthorizationE
         <CameraPreview stream={stream} error={cameraError} isActive={isActive} videoRef={videoRef} className="admin-enrollment-camera" />
         {cameraError && <p className="error-message" role="alert">{cameraError}</p>}
         <div className="kiosk-actions">
-          {cameraError && <button type="button" disabled={cameraStarting} onClick={() => void openCamera(cameraTarget)}>Try camera again</button>}
+          {isActive && <button type="button" className="button-secondary" disabled={cameraStarting} onClick={() => void toggleCamera()}>
+            {cameraStarting ? "Switching camera…" : `Switch to ${facingMode === "user" ? "back" : "front"} camera`}
+          </button>}
+          {cameraError && <button type="button" disabled={cameraStarting} onClick={() => void openCamera(cameraTarget, requestedFacingMode)}>Try camera again</button>}
           <button type="button" disabled={!isActive || cameraStarting} onClick={() => void (cameraTarget === "enrollment" ? captureEmployeePhoto() : captureReplacementPhoto())}>
             {cameraTarget === "enrollment" ? "Use this photo for new employee" : "Use this replacement photo"}
           </button>

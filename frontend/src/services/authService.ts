@@ -20,7 +20,9 @@ export async function logoutKioskSession(): Promise<void> {
 }
 
 export async function reauthenticateAdmin(email: string, password: string): Promise<{ token: string; expiresInSeconds: number }> {
-  const response = await apiClient.post<{ token: string; expiresInSeconds: number }>("/api/v1/auth/reauth", { email, password });
+  const response = await apiClient.post<{ token: string; expiresInSeconds: number }>(
+    "/api/v1/auth/reauth", { email, password }, { timeout: 120_000 },
+  );
   return response.data;
 }
 

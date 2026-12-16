@@ -86,7 +86,7 @@ export interface PayrollRecord {
 }
 
 export async function listKioskEmployees(): Promise<KioskEmployee[]> {
-  const response = await apiClient.get<KioskEmployee[]>("/api/v1/admin/kiosk/employees");
+  const response = await apiClient.get<KioskEmployee[]>("/api/v1/admin/kiosk/employees", { timeout: 120_000 });
   return response.data;
 }
 
@@ -101,7 +101,7 @@ export async function submitKioskCapture(employeeId: string, file: File, idempot
   form.append("idempotencyKey", idempotencyKey);
   const response = await apiClient.post<KioskAttendanceResult>(
     `/api/v1/attendance/kiosk/${employeeId}/capture`, form,
-    { headers: { "Content-Type": "multipart/form-data" } },
+    { headers: { "Content-Type": "multipart/form-data" }, timeout: 300_000 },
   );
   return response.data;
 }
@@ -144,7 +144,7 @@ export async function createKioskEmployee(request: KioskEmployeeCreate, photo: F
   form.append("employee", new Blob([JSON.stringify(request)], { type: "application/json" }));
   if (photo) form.append("file", photo);
   return (await apiClient.post("/api/v1/admin/kiosk/employees", form, {
-    headers: { "X-Admin-Panel-Token": adminPanelToken }, timeout: 180_000,
+    headers: { "X-Admin-Panel-Token": adminPanelToken }, timeout: 300_000,
   })).data;
 }
 
@@ -153,6 +153,7 @@ export async function replaceEmployeePhoto(employeeId: string, photo: File, admi
   form.append("file", photo);
   await apiClient.post(`/api/v1/admin/kiosk/employees/${employeeId}/photo`, form, {
     headers: { "X-Admin-Panel-Token": adminPanelToken },
+    timeout: 300_000,
   });
 }
 

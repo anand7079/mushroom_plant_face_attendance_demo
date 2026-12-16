@@ -31,6 +31,7 @@ export default function AdminPanelPage() {
   const [pending, setPending] = useState<PendingAttendance[]>([]);
   const [reviewReason, setReviewReason] = useState("");
   const [loading, setLoading] = useState(false);
+  const [unlocking, setUnlocking] = useState(false);
   const [processingReviewId, setProcessingReviewId] = useState<string | null>(null);
   const [adminAction, setAdminAction] = useState<"attendance" | "employee" | "payroll" | "lookup" | null>(null);
 
@@ -83,11 +84,14 @@ export default function AdminPanelPage() {
   }, [adminPanelToken, loadReports]);
 
   const unlock = async (event: React.FormEvent) => {
-    event.preventDefault(); setError(null);
+    event.preventDefault();
+    if (unlocking) return;
+    setError(null); setUnlocking(true);
     try {
       const session = await reauthenticateAdmin(email, password);
       setPassword(""); setAdminPanelToken(session.token);
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Administrator verification failed."); }
+    finally { setUnlocking(false); }
   };
 
   const decide = async (item: PendingAttendance, accept: boolean) => {
@@ -128,7 +132,7 @@ export default function AdminPanelPage() {
       <label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="username" /></label>
       <label>Password<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" /></label>
       {error && <p className="error-message" role="alert">{error}</p>}
-      <button type="submit">Unlock admin panel</button>
+      <button type="submit" disabled={unlocking}>{unlocking ? "Verifying credentials…" : "Unlock admin panel"}</button>
     </form> : <>
       {error && <p className="error-message" role="alert">{error}</p>}
       <section className="admin-summary-cards" aria-label="Attendance summary">
