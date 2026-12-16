@@ -1,3 +1,4 @@
+import axios from "axios";
 import { apiClient } from "./apiClient";
 
 export interface KioskEmployee {
@@ -16,7 +17,7 @@ export interface KioskEmployee {
 }
 
 export interface KioskAttendanceResult {
-  status: "VERIFIED" | "PENDING_REVIEW" | "DUPLICATE" | "TOO_EARLY" | "RETRY_WINDOW_CLOSED" | "REVIEW_PENDING" | "DAY_COMPLETE";
+  status: "VERIFIED" | "PENDING_REVIEW" | "REJECTED" | "DUPLICATE" | "TOO_EARLY" | "RETRY_WINDOW_CLOSED" | "REVIEW_PENDING" | "DAY_COMPLETE";
   eventType: "CHECK_IN" | "CHECK_OUT" | null;
   faceMatch: boolean | null;
   similarity: number | null;
@@ -99,9 +100,28 @@ export async function submitKioskCapture(employeeId: string, file: File, idempot
   const form = new FormData();
   form.append("file", file);
   form.append("idempotencyKey", idempotencyKey);
-  const response = await apiClient.post<KioskAttendanceResult>(
-    `/api/v1/attendance/kiosk/${employeeId}/capture`, form,
-    { headers: { "Content-Type": "multipart/form-data" }, timeout: 300_000 },
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      const response = await apiClient.post<KioskAttendanceResult>(
+        `/api/v1/attendance/kiosk/${employeeId}/capture`, form,
+        { headers: { "Content-Type": "multipart/form-data" }, timeout: 300_000 },
+      );
+      return response.data;
+    } catch (error) {
+      const transient = axios.isAxiosError(error)
+        && (!error.response || [502, 503, 504].includes(error.response.status ?? 0));
+      if (!transient || attempt >= 2) throw error;
+      await new Promise((resolve) => window.setTimeout(resolve, attempt === 0 ? 1500 : 4000));
+      // The server may have completed attendance even if its response was lost.
+      // Reuse the same key so Java returns that saved result instead of recording twice.
+    }
+  }
+}
+
+export async function getKioskCaptureResult(employeeId: string, idempotencyKey: string): Promise<KioskAttendanceResult> {
+  const response = await apiClient.get<KioskAttendanceResult>(
+    `/api/v1/attendance/kiosk/${employeeId}/capture-result/${encodeURIComponent(idempotencyKey)}`,
+    { timeout: 30_000 },
   );
   return response.data;
 }

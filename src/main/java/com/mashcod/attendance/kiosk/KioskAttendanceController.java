@@ -74,6 +74,16 @@ public class KioskAttendanceController {
                 file.getOriginalFilename(), file.getContentType(), idempotencyKey, user.getUsername());
     }
 
+    @GetMapping("/{employeeId}/capture-result/{idempotencyKey}")
+    public ResponseEntity<KioskAttendanceService.AttendanceResult> captureResult(
+            @AuthenticationPrincipal CustomUserDetails user, @PathVariable UUID employeeId,
+            @PathVariable String idempotencyKey) {
+        KioskAttendanceService.AttendanceResult result = attendance.captureResult(employeeId,
+                UUID.fromString(user.getCompanyId()), idempotencyKey);
+        return result == null ? ResponseEntity.<KioskAttendanceService.AttendanceResult>notFound().build()
+                : ResponseEntity.ok(result);
+    }
+
     @GetMapping("/reviews")
     public java.util.List<KioskAttendanceService.PendingReview> pending(@AuthenticationPrincipal CustomUserDetails user,
             @RequestHeader("X-Admin-Panel-Token") String panelToken) {

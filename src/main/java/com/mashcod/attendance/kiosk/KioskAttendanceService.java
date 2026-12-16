@@ -72,14 +72,20 @@ public class KioskAttendanceService {
     @Transactional
     public AttendanceResult capture(UUID employeeId, UUID companyId, byte[] image, String filename,
                                     String contentType, String idempotencyKey, String actorEmail) {
-        if (attempts.findByCompanyIdAndEmployeeIdAndIdempotencyKey(companyId, employeeId, idempotencyKey).isPresent()
-                || events.findByIdempotencyKey(idempotencyKey).isPresent()) {
-            return new AttendanceResult("DUPLICATE", null, null, null, null, null, null,
-                    "Duplicate attendance submission", false);
-        }
-
         Employee employee = employees.findByIdAndCompanyIdForUpdate(employeeId, companyId)
                 .orElseThrow(() -> new IllegalArgumentException("Employee not found"));
+        AttendanceAttempt previousAttempt = attempts.findByCompanyIdAndEmployeeIdAndIdempotencyKey(companyId, employeeId, idempotencyKey)
+                .orElse(null);
+        if (previousAttempt != null) {
+            return resultForAttempt(previousAttempt);
+        }
+        AttendanceEvent previousEvent = events.findByIdempotencyKey(idempotencyKey).orElse(null);
+        if (previousEvent != null && previousEvent.getCompanyId().equals(companyId)
+                && previousEvent.getEmployeeId().equals(employeeId)) {
+            return new AttendanceResult("VERIFIED", previousEvent.getEventType(), previousEvent.getFaceMatch(),
+                    previousEvent.getFaceMatchScore() == null ? null : previousEvent.getFaceMatchScore().doubleValue(),
+                    null, null, previousEvent.getEventTime(), null, false);
+        }
         if (!"ACTIVE".equals(employee.getStatus())) throw new IllegalArgumentException("Employee is not active");
         FaceProfile profile = faceProfiles.findByEmployeeIdAndStatus(employeeId, "ACTIVE")
                 .orElseThrow(() -> new EmployeeNotEnrolledException(employeeId));
@@ -162,6 +168,32 @@ public class KioskAttendanceService {
         attempts.saveAll(pending);
         writeAudit(companyId, actorEmail, "KIOSK_ATTENDANCE_VERIFIED", employee.getEmployeeCode() + " " + action.eventType());
         return new AttendanceResult("VERIFIED", action.eventType(), true, similarity, null, null, now, null, false);
+    }
+
+    @Transactional(readOnly = true)
+    public AttendanceResult captureResult(UUID employeeId, UUID companyId, String idempotencyKey) {
+        AttendanceAttempt attempt = attempts.findByCompanyIdAndEmployeeIdAndIdempotencyKey(companyId, employeeId, idempotencyKey)
+                .orElse(null);
+        if (attempt != null) return resultForAttempt(attempt);
+        AttendanceEvent event = events.findByIdempotencyKey(idempotencyKey)
+                .filter(e -> e.getCompanyId().equals(companyId) && e.getEmployeeId().equals(employeeId)).orElse(null);
+        if (event == null) return null;
+        return new AttendanceResult("VERIFIED", event.getEventType(), event.getFaceMatch(),
+                event.getFaceMatchScore() == null ? null : event.getFaceMatchScore().doubleValue(),
+                null, null, event.getEventTime(), null, false);
+    }
+
+    private AttendanceResult resultForAttempt(AttendanceAttempt attempt) {
+        String status = switch (attempt.getStatus()) {
+            case "REJECTED" -> "REJECTED";
+            case "APPROVED", "RETRY_SUPERSEDED" -> "VERIFIED";
+            default -> "PENDING_REVIEW";
+        };
+        OffsetDateTime retryUntil = PENDING.equals(status)
+                ? attempt.getEventTime().plusMinutes(retryWindowMinutes(attempt.getEventType())) : null;
+        return new AttendanceResult(status, attempt.getEventType(), attempt.getFaceMatch(),
+                attempt.getFaceMatchScore() == null ? null : attempt.getFaceMatchScore().doubleValue(),
+                null, retryUntil, attempt.getEventTime(), attempt.getReasonCode(), PENDING.equals(status));
     }
 
     @Transactional(readOnly = true)
@@ -366,10 +398,14 @@ public class KioskAttendanceService {
             List<AttendanceAttempt> outAttempts = attempts.findByCompanyIdAndEmployeeIdAndWorkDateOrderByEventTimeAsc(
                     companyId, employeeId, window.date()).stream().filter(a -> CHECK_OUT.equals(a.getEventType())).toList();
             if (!outAttempts.isEmpty()) {
-                AttendanceAttempt firstOut = outAttempts.get(0);
-                boolean existingOutRetryOpen = PENDING.equals(firstOut.getStatus())
-                        && now.isBefore(firstOut.getEventTime().plusMinutes(CHECK_OUT_RETRY_MINUTES));
-                if (!existingOutRetryOpen) return new Action(CHECK_OUT, false, "REVIEW_PENDING", null, "Check-out retry window has closed; ask the administrator to review");
+                AttendanceAttempt latestOut = outAttempts.get(outAttempts.size() - 1);
+                AttendanceAttempt pendingOut = outAttempts.stream().filter(a -> PENDING.equals(a.getStatus()))
+                        .min(java.util.Comparator.comparing(AttendanceAttempt::getEventTime)).orElse(null);
+                if (!"REJECTED".equals(latestOut.getStatus()) && pendingOut != null
+                        && !now.isBefore(pendingOut.getEventTime().plusMinutes(CHECK_OUT_RETRY_MINUTES))) {
+                    return new Action(CHECK_OUT, false, "REVIEW_PENDING", null,
+                            "Check-out retry window has closed; ask the administrator to review");
+                }
             }
             return new Action(CHECK_OUT, true, "READY", null, null);
         }
@@ -378,11 +414,14 @@ public class KioskAttendanceService {
                 companyId, employeeId, window.date());
         List<AttendanceAttempt> inAttempts = allAttempts.stream().filter(a -> CHECK_IN.equals(a.getEventType())).toList();
         if (inAttempts.isEmpty()) return new Action(CHECK_IN, true, "READY", null, null);
-        OffsetDateTime first = inAttempts.get(0).getEventTime();
-        boolean retryOpen = PENDING.equals(inAttempts.get(0).getStatus())
-                && now.isBefore(first.plusMinutes(CHECK_IN_RETRY_MINUTES));
+        AttendanceAttempt latestIn = inAttempts.get(inAttempts.size() - 1);
+        AttendanceAttempt pendingIn = inAttempts.stream().filter(a -> PENDING.equals(a.getStatus()))
+                .min(java.util.Comparator.comparing(AttendanceAttempt::getEventTime)).orElse(null);
+        if ("REJECTED".equals(latestIn.getStatus())) return new Action(CHECK_IN, true, "READY", null, null);
+        OffsetDateTime first = pendingIn != null ? pendingIn.getEventTime() : inAttempts.get(0).getEventTime();
+        boolean retryOpen = pendingIn != null && now.isBefore(first.plusMinutes(CHECK_IN_RETRY_MINUTES));
         if (retryOpen) return new Action(CHECK_IN, true, "RETRY_WINDOW", first.plusMinutes(CHECK_IN_RETRY_MINUTES), null);
-        OffsetDateTime outEligible = first.plusMinutes(CHECK_OUT_DELAY_MINUTES);
+        OffsetDateTime outEligible = inAttempts.get(0).getEventTime().plusMinutes(CHECK_OUT_DELAY_MINUTES);
         if (now.isBefore(outEligible)) return new Action(CHECK_IN, false, "RETRY_WINDOW_CLOSED", outEligible,
                 "The two-minute check-in retry window is closed; check-out becomes available two minutes after the first attempt");
         List<AttendanceAttempt> outAttempts = allAttempts.stream().filter(a -> CHECK_OUT.equals(a.getEventType())).toList();
