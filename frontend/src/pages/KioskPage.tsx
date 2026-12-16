@@ -21,9 +21,10 @@ export default function KioskPage() {
   const [error, setError] = useState<string | null>(null);
   const employeeRetryTimer = useRef<number | null>(null);
   const employeeRequestInFlight = useRef(false);
-  const refreshEmployeesRef = useRef<() => void>(() => undefined);
+  const refreshEmployeesRef = useRef<(force?: boolean) => void>(() => undefined);
+  const reloadAfterCurrentRequest = useRef(false);
   const pageActive = useRef(true);
-  const [{ stream, error: cameraError, isActive, videoRef }, { start, stop, capture }] = useCamera();
+  const [{ stream, error: cameraError, isActive, facingMode, videoRef }, { start, stop, capture, switchCamera }] = useCamera();
 
   const openCamera = useCallback(async () => {
     if (cameraStarting || isActive) return;
@@ -32,12 +33,22 @@ export default function KioskPage() {
     finally { setCameraStarting(false); }
   }, [cameraStarting, isActive, start]);
 
+  const toggleCamera = useCallback(async () => {
+    if (cameraStarting || !isActive) return;
+    setCameraStarting(true);
+    try { await switchCamera(); }
+    finally { setCameraStarting(false); }
+  }, [cameraStarting, isActive, switchCamera]);
+
   const closeCapture = useCallback(() => {
     stop(); setSelected(null); setResult(null); setError(null); setCameraStarting(false);
   }, [stop]);
 
-  const refreshEmployees = useCallback(async () => {
-    if (employeeRequestInFlight.current) return;
+  const refreshEmployees = useCallback(async (force = false) => {
+    if (employeeRequestInFlight.current) {
+      if (force) reloadAfterCurrentRequest.current = true;
+      return;
+    }
     employeeRequestInFlight.current = true;
     if (employeeRetryTimer.current !== null) window.clearTimeout(employeeRetryTimer.current);
     employeeRetryTimer.current = null;
@@ -55,11 +66,16 @@ export default function KioskPage() {
     } finally {
       employeeRequestInFlight.current = false;
       if (pageActive.current) setLoadingEmployees(false);
+      if (pageActive.current && reloadAfterCurrentRequest.current) {
+        reloadAfterCurrentRequest.current = false;
+        if (employeeRetryTimer.current !== null) window.clearTimeout(employeeRetryTimer.current);
+        employeeRetryTimer.current = window.setTimeout(() => refreshEmployeesRef.current(), 0);
+      }
     }
   }, []);
-  refreshEmployeesRef.current = () => { void refreshEmployees(); };
+  refreshEmployeesRef.current = (force = false) => { void refreshEmployees(force); };
 
-  const handleJavaUp = useCallback(() => { void refreshEmployees(); }, [refreshEmployees]);
+  const handleJavaUp = useCallback(() => { void refreshEmployees(true); }, [refreshEmployees]);
 
   useEffect(() => {
     pageActive.current = true;
@@ -169,9 +185,13 @@ export default function KioskPage() {
             <div><h2 id="kiosk-modal-title">{selected.fullName}</h2><p>{selected.employeeCode} · {result?.eventType ?? selected.nextEventType}</p></div></div>
           {!result ? <>
             <CameraPreview stream={stream} error={cameraError} isActive={isActive} videoRef={videoRef} className="kiosk-camera" />
+            {busy && <p role="status" aria-live="polite">Checking attendance. This can take a few minutes while services start.</p>}
             <div className="kiosk-actions">
               {!isActive && !busy && <button type="button" disabled={cameraStarting} onClick={() => void openCamera()}>{cameraStarting ? "Starting camera…" : cameraError ? "Try camera again" : "Open camera"}</button>}
-              <button type="button" disabled={!isActive || busy || cameraStarting} onClick={() => void submit()}>{busy ? "Verifying…" : "Take attendance photo"}</button>
+              {isActive && <button type="button" className="button-secondary" disabled={cameraStarting || busy} onClick={() => void toggleCamera()}>
+                {cameraStarting ? "Switching camera…" : `Switch to ${facingMode === "user" ? "back" : "front"} camera`}
+              </button>}
+              <button type="button" disabled={!isActive || busy || cameraStarting} onClick={() => void submit()}>{busy ? "Waiting for result…" : "Take attendance photo"}</button>
               <button type="button" className="button-secondary" disabled={busy} onClick={closeCapture}>Cancel</button>
             </div>
           </> : <div role="status">
