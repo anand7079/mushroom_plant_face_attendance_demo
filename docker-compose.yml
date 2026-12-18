@@ -32,6 +32,7 @@ services:
       FACE_ENCRYPTION_KEY_VERSION: v2
       FACE_SERVICE_BASE_URL: http://python:8000
       FACE_SERVICE_API_KEY: ${FACE_SERVICE_API_KEY:?Set FACE_SERVICE_API_KEY in .env}
+      MAX_ACTIVE_EMPLOYEES: ${MAX_ACTIVE_EMPLOYEES:-50}
       COOKIE_SECURE: "true"
       SPRING_JPA_SHOW_SQL: "false"
       LOGGING_LEVEL_ORG_FLYWAYDB: INFO
@@ -39,7 +40,7 @@ services:
       database:
         condition: service_healthy
       python:
-        condition: service_started
+        condition: service_healthy
 
   python:
     build:

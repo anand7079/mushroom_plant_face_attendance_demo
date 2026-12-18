@@ -32,6 +32,8 @@ nano .env
 
 Set `APP_DOMAIN` to your domain without `https://` or a path. Adjust `PYTHON_SERVICE_PATH` if the Python repository is elsewhere. Replace every placeholder value. Generate independent random values for `POSTGRES_PASSWORD`, `JWT_SECRET`, `FACE_ENCRYPTION_KEY` and `FACE_SERVICE_API_KEY`. For example, run `openssl rand -hex 32` once per value. Keep the environment file private and retain a backup of the face encryption key. Existing encrypted photos and embeddings depend on that key.
 
+`MAX_ACTIVE_EMPLOYEES` controls the active employee limit per company and defaults to 50. Set it to the intended limit before starting the backend. The Java service uses `http://python:8000` and the database hostname `database` inside Compose. The Python service uses its existing model defaults.
+
 Start the stack.
 
 ```bash
