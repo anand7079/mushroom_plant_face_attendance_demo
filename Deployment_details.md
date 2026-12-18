@@ -1,5 +1,7 @@
 # Face Attendance Demo Deployment Details
 
+For the Hostinger VPS deployment, use [VPS_DEPLOYMENT.md](VPS_DEPLOYMENT.md). The instructions below describe the earlier Render, Vercel and Neon deployment.
+
 Deployment setup follows `restaurant_demo`: the Vite frontend is deployed to Vercel from `frontend`, and the Spring Boot API is deployed to Render from the repository root using Docker. Neon and the final frontend origin are pending; add them to this document after they are shared. Never commit real credentials or secrets.
 
 ## Deployment layout

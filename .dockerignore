@@ -2,5 +2,7 @@
 .idea
 .vscode
 frontend
+.env
+.env.*
 target
 *.log
