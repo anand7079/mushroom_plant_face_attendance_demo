@@ -33,7 +33,9 @@ export interface CreateEmployeeRequest {
   fullName: string;
   department?: string;
   designation?: string;
-  joiningDate?: string;
+  joiningDate: string;
+  rateType?: "HOURLY" | "DAILY";
+  rateAmount?: number;
 }
 
 export interface UpdateEmployeeRequest {

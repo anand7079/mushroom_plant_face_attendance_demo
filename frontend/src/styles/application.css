@@ -891,8 +891,10 @@ select:disabled {
 .admin-dashboard-header > div:first-child { min-width: 230px; }
 .admin-dashboard-header h1 { margin-bottom: .35rem; font-size: clamp(1.7rem, 3vw, 2.35rem); }
 .admin-dashboard-header p { margin: 0; color: #63748a; }
-.admin-summary-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; margin: 0 0 1.25rem; }
+.admin-summary-cards { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1rem; margin: 0 0 1.25rem; }
 .admin-summary-card { display: grid; gap: .2rem; min-width: 0; padding: 1.1rem 1.2rem; border: 1px solid #dfe8f2; border-left: 4px solid #24436b; border-radius: 12px; background: #fff; box-shadow: 0 4px 16px rgb(20 39 65 / 5%); }
+button.admin-summary-card { text-align: left; justify-items: start; }
+button.admin-summary-card:hover:not(:disabled) { background: #f1f6fb; }
 .admin-summary-card span { color: #63748a; font-size: .9rem; font-weight: 650; }
 .admin-summary-card strong { color: #182335; font-size: 2rem; line-height: 1.1; }
 .admin-summary-card small { color: #718198; }
@@ -1004,3 +1006,23 @@ select:disabled {
 .service-status.part-up .service-count { color: #9a6700; }
 .service-status.all-down .service-count { color: #b42318; }
 @keyframes service-spin { to { transform: rotate(360deg); } }
+
+/* Employee overview */
+.admin-summary-cards { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.admin-dashboard-grid { grid-template-columns: minmax(0, 1fr); }
+.overview-filters { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; margin: 1rem 0; }
+.overview-filters label { display: grid; gap: .3rem; flex: 1 1 150px; }
+.overview-filters label:first-child { flex: 2 1 210px; }
+.overview-filters input, .overview-filters select { min-width: 0; width: 100%; }
+.overview-count, .employee-code { color: #617187; font-size: .85rem; }
+.employee-code { display: block; margin-top: .2rem; }
+.overview-table { max-height: 560px; overflow: auto; }
+.overview-table table { min-width: 740px; }
+.overview-table thead { position: sticky; top: 0; background: #f2f6fa; z-index: 1; }
+.overview-table td { vertical-align: middle; }
+.overview-badge { display: inline-block; border-radius: 999px; padding: .2rem .65rem; font-size: .82rem; font-weight: 650; background: #e8edf3; color: #41546c; white-space: nowrap; }
+.overview-badge.badge-complete, .overview-badge.badge-paid { background: #dff4e7; color: #14633b; }
+.overview-badge.badge-incomplete, .overview-badge.badge-unpaid { background: #fff0cb; color: #815600; }
+.overview-badge.badge-absent { background: #fde5e5; color: #9a2929; }
+.overview-actions, .overview-pagination { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.overview-pagination { justify-content: flex-end; margin-top: 1rem; }

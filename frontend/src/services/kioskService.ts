@@ -70,7 +70,9 @@ export interface KioskEmployeeCreate {
   fullName: string;
   department?: string;
   designation?: string;
-  joiningDate?: string;
+  joiningDate: string;
+  rateType?: "HOURLY" | "DAILY";
+  rateAmount?: number;
 }
 
 export interface PayrollRecord {
@@ -83,6 +85,9 @@ export interface PayrollRecord {
   hoursWorked: number;
   hourlyRate: number;
   totalAmount: number;
+  daysWorked: number;
+  dailyRate: number;
+  dailyAmount: number;
   createdAt: string | null;
 }
 
@@ -199,6 +204,79 @@ export async function markManualAttendance(request: { employeeId: string; workDa
 
 export async function generatePayroll(request: { employeeId: string; dateFrom: string; dateTo: string }, adminPanelToken: string): Promise<PayrollRecord> {
   return (await apiClient.post<PayrollRecord>("/api/v1/attendance/kiosk/payroll", request, { headers: { "X-Admin-Panel-Token": adminPanelToken } })).data;
+}
+
+export interface AttendanceDay {
+  date: string; employeeId: string; employeeCode: string; fullName: string;
+  checkInTime: string | null; checkOutTime: string | null; status: string;
+}
+
+export async function getAttendanceRange(employeeId: string, dateFrom: string, dateTo: string, token: string): Promise<AttendanceDay[]> {
+  return (await apiClient.get<AttendanceDay[]>("/api/v1/attendance/kiosk/range", {
+    params: { employeeId, dateFrom, dateTo }, headers: { "X-Admin-Panel-Token": token },
+  })).data;
+}
+
+export interface PaymentEntry {
+  id: string; paidFrom: string; paidThrough: string; amount: number; hourlyRate: number; dailyRate: number; createdAt: string;
+}
+export interface PaymentStatus {
+  employeeId: string; employeeCode: string; employeeName: string; lastPayment: PaymentEntry | null;
+  initialPaidThrough: string | null;
+  unpaidDays: number; unpaidHours: number; status: "UNPAID" | "NO_DUE";
+}
+export interface PaymentDue {
+  employeeId: string; from: string; through: string; hoursWorked: number; daysWorked: number;
+  hourlyRate: number; dailyRate: number; hourlyAmount: number; dailyAmount: number; lastPayment: PaymentEntry | null;
+}
+export interface PaymentRequest {
+  employeeId: string; paidThrough: string; amount?: number;
+}
+export interface EmployeeRate {
+  employeeId: string; employeeCode: string; employeeName: string; rateType: "HOURLY" | "DAILY";
+  hourlyRate: number; dailyRate: number; initialPaidThrough: string | null;
+}
+export async function getEmployeeRate(id: string, token: string): Promise<EmployeeRate> {
+  return (await apiClient.get<EmployeeRate>(`/api/v1/attendance/kiosk/employees/${id}/rate`, {
+    headers: { "X-Admin-Panel-Token": token },
+  })).data;
+}
+export async function updateEmployeeRate(id: string, rateType: "HOURLY" | "DAILY", amount: number, token: string): Promise<EmployeeRate> {
+  return (await apiClient.put<EmployeeRate>(`/api/v1/attendance/kiosk/employees/${id}/rate`, { rateType, amount }, {
+    headers: { "X-Admin-Panel-Token": token },
+  })).data;
+}
+export async function getPaymentStatus(token: string, employeeId?: string): Promise<PaymentStatus[]> {
+  return (await apiClient.get<PaymentStatus[]>("/api/v1/attendance/kiosk/payments", {
+    params: employeeId ? { employeeId } : undefined, headers: { "X-Admin-Panel-Token": token },
+  })).data;
+}
+
+export async function downloadAttendanceBackup(days: number, token: string): Promise<void> {
+  const response = await apiClient.get<Blob>("/api/v1/attendance/kiosk/backup-report", {
+    params: { days }, responseType: "blob", timeout: 120_000,
+    headers: { "X-Admin-Panel-Token": token },
+  });
+  const disposition = String(response.headers["content-disposition"] ?? "");
+  const filename = /filename="([^"]+)"/.exec(disposition)?.[1] ?? `attendance-report-last-${days}-days.pdf`;
+  const url = URL.createObjectURL(response.data);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+export async function checkPaymentDue(request: PaymentRequest, token: string): Promise<PaymentDue> {
+  return (await apiClient.post<PaymentDue>("/api/v1/attendance/kiosk/payments/due", request, {
+    headers: { "X-Admin-Panel-Token": token },
+  })).data;
+}
+export async function markPayment(request: PaymentRequest, token: string): Promise<PaymentEntry> {
+  return (await apiClient.post<PaymentEntry>("/api/v1/attendance/kiosk/payments", request, {
+    headers: { "X-Admin-Panel-Token": token },
+  })).data;
 }
 
 export async function listPayrollRecords(adminPanelToken: string): Promise<PayrollRecord[]> {

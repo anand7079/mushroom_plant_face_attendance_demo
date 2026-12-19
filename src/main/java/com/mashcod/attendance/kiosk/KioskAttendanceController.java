@@ -12,6 +12,8 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.math.BigDecimal;
+import com.mashcod.attendance.employee.EmployeeRateService;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.UUID;
@@ -23,13 +25,23 @@ public class KioskAttendanceController {
     private final JwtService jwtService;
     private final ManualAttendanceService manualAttendance;
     private final PayrollService payroll;
+    private final PaymentService payments;
+    private final AttendanceRangeService ranges;
+    private final EmployeeRateService rates;
+    private final AttendanceBackupReportService backupReports;
 
     public KioskAttendanceController(KioskAttendanceService attendance, JwtService jwtService,
-                                     ManualAttendanceService manualAttendance, PayrollService payroll) {
+                                     ManualAttendanceService manualAttendance, PayrollService payroll,
+                                     PaymentService payments, AttendanceRangeService ranges, EmployeeRateService rates,
+                                     AttendanceBackupReportService backupReports) {
         this.attendance = attendance;
         this.jwtService = jwtService;
         this.manualAttendance = manualAttendance;
         this.payroll = payroll;
+        this.payments = payments;
+        this.ranges = ranges;
+        this.rates = rates;
+        this.backupReports = backupReports;
     }
 
     @GetMapping("/{employeeId}/state")
@@ -56,6 +68,51 @@ public class KioskAttendanceController {
         requirePanelToken(user, panelToken);
         return payroll.generate(request.employeeId(), UUID.fromString(user.getCompanyId()),
                 request.dateFrom(), request.dateTo(), user.getUsername());
+    }
+
+    @GetMapping("/employees/{employeeId}/rate")
+    public EmployeeRateService.Rate viewRate(@AuthenticationPrincipal CustomUserDetails user,
+            @RequestHeader("X-Admin-Panel-Token") String panelToken, @PathVariable UUID employeeId) {
+        requirePanelToken(user, panelToken);
+        return rates.view(UUID.fromString(user.getCompanyId()), employeeId);
+    }
+
+    @PutMapping("/employees/{employeeId}/rate")
+    public EmployeeRateService.Rate updateRate(@AuthenticationPrincipal CustomUserDetails user,
+            @RequestHeader("X-Admin-Panel-Token") String panelToken, @PathVariable UUID employeeId,
+            @RequestBody RateRequest request) {
+        requirePanelToken(user, panelToken);
+        return rates.update(UUID.fromString(user.getCompanyId()), employeeId, request.rateType(), request.amount());
+    }
+
+    @GetMapping("/range")
+    public java.util.List<AttendanceRangeService.Day> attendanceRange(
+            @AuthenticationPrincipal CustomUserDetails user, @RequestHeader("X-Admin-Panel-Token") String panelToken,
+            @RequestParam LocalDate dateFrom, @RequestParam LocalDate dateTo, @RequestParam UUID employeeId) {
+        requirePanelToken(user, panelToken);
+        return ranges.forEmployee(UUID.fromString(user.getCompanyId()), employeeId, dateFrom, dateTo);
+    }
+
+    @GetMapping("/payments")
+    public java.util.List<PaymentService.PaymentStatus> paymentStatus(
+            @AuthenticationPrincipal CustomUserDetails user, @RequestHeader("X-Admin-Panel-Token") String panelToken,
+            @RequestParam(required = false) UUID employeeId) {
+        requirePanelToken(user, panelToken);
+        return payments.status(UUID.fromString(user.getCompanyId()), employeeId);
+    }
+
+    @PostMapping("/payments/due")
+    public PaymentService.Due paymentDue(@AuthenticationPrincipal CustomUserDetails user,
+            @RequestHeader("X-Admin-Panel-Token") String panelToken, @RequestBody PaymentRequest request) {
+        requirePanelToken(user, panelToken);
+        return payments.due(UUID.fromString(user.getCompanyId()), request.employeeId(), request.paidThrough());
+    }
+
+    @PostMapping("/payments")
+    public PaymentService.PaymentEntry markPayment(@AuthenticationPrincipal CustomUserDetails user,
+            @RequestHeader("X-Admin-Panel-Token") String panelToken, @RequestBody PaymentRequest request) {
+        requirePanelToken(user, panelToken);
+        return payments.mark(UUID.fromString(user.getCompanyId()), request.employeeId(), request.paidThrough(), request.amount());
     }
 
     @GetMapping("/payroll")
@@ -138,9 +195,23 @@ public class KioskAttendanceController {
     }
 
     public record DecisionRequest(boolean accept, String reason) {}
+
+    @GetMapping("/backup-report")
+    public ResponseEntity<byte[]> backupReport(@AuthenticationPrincipal CustomUserDetails user,
+            @RequestHeader("X-Admin-Panel-Token") String panelToken, @RequestParam int days) {
+        requirePanelToken(user, panelToken);
+        AttendanceBackupReportService.Report report = backupReports.generate(UUID.fromString(user.getCompanyId()), days);
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + report.filename() + "\"")
+                .body(report.pdf());
+    }
     public record ManualAttendanceRequest(UUID employeeId, LocalDate workDate,
                                           LocalTime checkInTime, LocalTime checkOutTime) {}
-    public record PayrollRequest(UUID employeeId, LocalDate dateFrom, LocalDate dateTo) {}
+    public record PayrollRequest(UUID employeeId, LocalDate dateFrom, LocalDate dateTo,
+                                 BigDecimal hourlyRate, BigDecimal dailyRate) {}
+    public record PaymentRequest(UUID employeeId, LocalDate paidThrough, BigDecimal hourlyRate,
+                                 BigDecimal dailyRate, BigDecimal amount) {}
+    public record RateRequest(String rateType, BigDecimal amount) {}
 
     private void requirePanelToken(CustomUserDetails user, String token) {
         if (!jwtService.isAdminPanelTokenValid(token, user.getUsername(), user.getCompanyId()))

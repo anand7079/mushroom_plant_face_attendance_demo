@@ -37,5 +37,7 @@ public interface EmployeeRepository extends JpaRepository<Employee, UUID> {
 
     java.util.List<Employee> findByCompanyIdAndStatusOrderByEmployeeCodeAsc(UUID companyId, String status);
 
+    java.util.List<Employee> findByCompanyIdOrderByEmployeeCodeAsc(UUID companyId);
+
     long countByCompanyIdAndStatus(UUID companyId, String status);
 }

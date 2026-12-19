@@ -1,9 +1,11 @@
 package com.mashcod.attendance.employee.dto;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 import java.time.LocalDate;
+import java.math.BigDecimal;
 
 public class CreateEmployeeRequest {
 
@@ -21,7 +23,16 @@ public class CreateEmployeeRequest {
     @Size(max = 100, message = "Designation must not exceed 100 characters")
     private String designation;
 
+    @NotNull(message = "Joining date is required")
     private LocalDate joiningDate;
+
+    private String rateType;
+    private BigDecimal rateAmount;
+
+    public String getRateType() { return rateType; }
+    public void setRateType(String rateType) { this.rateType = rateType; }
+    public BigDecimal getRateAmount() { return rateAmount; }
+    public void setRateAmount(BigDecimal rateAmount) { this.rateAmount = rateAmount; }
 
     public String getEmployeeCode() {
         return employeeCode;

@@ -7,6 +7,8 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.time.OffsetDateTime;
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.UUID;
 
 @Entity
@@ -43,6 +45,18 @@ public class Employee {
 
     @Column(name = "joining_date")
     private java.time.LocalDate joiningDate;
+
+    @Column(name = "hourly_rate", nullable = false, precision = 10, scale = 2)
+    private BigDecimal hourlyRate = BigDecimal.ZERO;
+
+    @Column(name = "daily_rate", nullable = false, precision = 10, scale = 2)
+    private BigDecimal dailyRate = BigDecimal.ZERO;
+
+    @Column(name = "rate_type", nullable = false, length = 10)
+    private String rateType = "HOURLY";
+
+    @Column(name = "initial_paid_through")
+    private LocalDate initialPaidThrough;
 
     @Column(name = "status", length = 20, nullable = false)
     private String status;

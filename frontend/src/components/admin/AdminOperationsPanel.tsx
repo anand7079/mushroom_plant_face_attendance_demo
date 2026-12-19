@@ -6,14 +6,18 @@ import { getApiErrorMessage } from "../../services/apiClient";
 import {
   createKioskEmployee,
   getAttendanceForDate,
+  getAttendanceRange,
   generatePayroll,
   getEmployeeOptions,
+  getEmployeeRate,
   listPayrollRecords,
   markManualAttendance,
   removeEmployeeAndDownloadPayroll,
   replaceEmployeePhoto,
   type EmployeeOption,
   type PayrollRecord,
+  type AttendanceDay,
+  type EmployeeRate,
 } from "../../services/kioskService";
 import { blobToFile } from "../../types/capture";
 
@@ -23,6 +27,7 @@ interface Props {
   onAttendanceChanged: () => Promise<void>;
   action: "attendance" | "employee" | "payroll" | "lookup" | null;
   onClose: () => void;
+  initialEmployeeId?: string;
 }
 
 const localDate = () => {
@@ -39,7 +44,7 @@ function apiError(error: unknown, fallback: string, onExpired: () => void): stri
   return getApiErrorMessage(error, fallback);
 }
 
-export default function AdminOperationsPanel({ adminPanelToken, onAuthorizationExpired, onAttendanceChanged, action, onClose }: Props) {
+export default function AdminOperationsPanel({ adminPanelToken, onAuthorizationExpired, onAttendanceChanged, action, onClose, initialEmployeeId }: Props) {
   const [employees, setEmployees] = useState<EmployeeOption[]>([]);
   const [employeeLoading, setEmployeeLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -52,7 +57,7 @@ export default function AdminOperationsPanel({ adminPanelToken, onAuthorizationE
   const [cameraVisible, setCameraVisible] = useState(false);
   const [cameraTarget, setCameraTarget] = useState<"enrollment" | "replacement">("enrollment");
   const [{ stream, error: cameraError, isActive, facingMode, videoRef }, { start, stop, capture }] = useCamera();
-  const [manualEmployeeId, setManualEmployeeId] = useState("");
+  const [manualEmployeeId, setManualEmployeeId] = useState(initialEmployeeId ?? "");
   const [manualDate, setManualDate] = useState(localDate);
   const [manualIn, setManualIn] = useState("");
   const [manualOut, setManualOut] = useState("");
@@ -62,8 +67,15 @@ export default function AdminOperationsPanel({ adminPanelToken, onAuthorizationE
   const [dateTo, setDateTo] = useState(localDate);
   const [payrollBusy, setPayrollBusy] = useState(false);
   const [payroll, setPayroll] = useState<PayrollRecord | null>(null);
+  const [payrollRate, setPayrollRate] = useState<EmployeeRate | null>(null);
+  const [newRateType, setNewRateType] = useState<"HOURLY" | "DAILY">("HOURLY");
+  const [newRateAmount, setNewRateAmount] = useState("");
   const [payrollRecords, setPayrollRecords] = useState<PayrollRecord[]>([]);
   const [lookupDate, setLookupDate] = useState(localDate);
+  const [lookupMode, setLookupMode] = useState<"day" | "period">("day");
+  const [lookupFrom, setLookupFrom] = useState(localDate);
+  const [lookupTo, setLookupTo] = useState(localDate);
+  const [rangeRows, setRangeRows] = useState<AttendanceDay[] | null>(null);
   const [lookupEmployeeId, setLookupEmployeeId] = useState("");
   const [lookupRows, setLookupRows] = useState<Record<string, unknown>[] | null>(null);
   const [lookupBusy, setLookupBusy] = useState(false);
@@ -86,6 +98,15 @@ export default function AdminOperationsPanel({ adminPanelToken, onAuthorizationE
   }, [adminPanelToken, onAuthorizationExpired]);
 
   useEffect(() => () => stop(), [stop]);
+
+  useEffect(() => {
+    if (!payrollEmployeeId) return;
+    let active = true;
+    void getEmployeeRate(payrollEmployeeId, adminPanelToken)
+      .then(rate => { if (active) setPayrollRate(rate); })
+      .catch(cause => { if (active) setError(apiError(cause, "Could not load the saved rate.", onAuthorizationExpired)); });
+    return () => { active = false; };
+  }, [payrollEmployeeId, adminPanelToken, onAuthorizationExpired]);
 
   const openCamera = async (target: "enrollment" | "replacement", facing: "user" | "environment" = "environment") => {
     setCameraTarget(target);
@@ -131,6 +152,7 @@ export default function AdminOperationsPanel({ adminPanelToken, onAuthorizationE
       .map((employee) => employee.id));
     const resetEmployeeForm = () => {
       setEmployeeForm({ employeeCode: "", fullName: "", department: "", designation: "", joiningDate: "" });
+      setNewRateType("HOURLY"); setNewRateAmount("");
       setPhoto(null);
     };
     try {
@@ -138,7 +160,7 @@ export default function AdminOperationsPanel({ adminPanelToken, onAuthorizationE
         employeeCode, fullName: employeeForm.fullName.trim(),
         department: employeeForm.department.trim() || undefined,
         designation: employeeForm.designation.trim() || undefined,
-        joiningDate: employeeForm.joiningDate || undefined,
+        joiningDate: employeeForm.joiningDate, rateType: newRateType, rateAmount: Number(newRateAmount || 0),
       }, photo, adminPanelToken);
       resetEmployeeForm();
       setSuccess(result.faceEnrolled
@@ -214,8 +236,13 @@ export default function AdminOperationsPanel({ adminPanelToken, onAuthorizationE
   };
 
   const submitAttendanceLookup = async (event: FormEvent) => {
-    event.preventDefault(); setError(null); setSuccess(null); setLookupBusy(true); setLookupRows(null);
+    event.preventDefault(); setError(null); setSuccess(null); setLookupBusy(true); setLookupRows(null); setRangeRows(null);
     try {
+      if (lookupMode === "period") {
+        const rows = await getAttendanceRange(lookupEmployeeId, lookupFrom, lookupTo, adminPanelToken);
+        setRangeRows(rows);
+        return;
+      }
       const rows = await getAttendanceForDate(lookupDate, lookupEmployeeId || null, adminPanelToken);
       setLookupRows(rows);
       setSuccess(`Loaded attendance for ${rows.length} employee${rows.length === 1 ? "" : "s"} on ${lookupDate}.`);
@@ -272,7 +299,10 @@ export default function AdminOperationsPanel({ adminPanelToken, onAuthorizationE
         <label>Full name<input value={employeeForm.fullName} onChange={(event) => setEmployeeForm({ ...employeeForm, fullName: event.target.value })} maxLength={150} required /></label>
         <label>Department<input value={employeeForm.department} onChange={(event) => setEmployeeForm({ ...employeeForm, department: event.target.value })} maxLength={100} /></label>
         <label>Designation<input value={employeeForm.designation} onChange={(event) => setEmployeeForm({ ...employeeForm, designation: event.target.value })} maxLength={100} /></label>
-        <label>Joining date<input type="date" value={employeeForm.joiningDate} onChange={(event) => setEmployeeForm({ ...employeeForm, joiningDate: event.target.value })} /></label>
+        <label>Joining date<input type="date" required value={employeeForm.joiningDate} onChange={(event) => setEmployeeForm({ ...employeeForm, joiningDate: event.target.value })} /></label>
+        <label>Rate type<select value={newRateType} onChange={e => setNewRateType(e.target.value as "HOURLY" | "DAILY")}>
+          <option value="HOURLY">Per hour</option><option value="DAILY">Per day</option></select></label>
+        <label>Rate amount<input type="number" min="0" max="99999999.99" step="0.01" placeholder="0" value={newRateAmount} onChange={e => setNewRateAmount(e.target.value)} /></label>
         <label>Registered face photo (optional)
           <input type="file" accept="image/jpeg,image/png" onChange={(event) => chooseUpload(event.target.files?.[0] ?? null)} />
         </label>
@@ -305,29 +335,40 @@ export default function AdminOperationsPanel({ adminPanelToken, onAuthorizationE
       <h2>Generate payroll</h2>
       <p>Payroll uses completed check-in/check-out pairs only. Incomplete days contribute zero hours until corrected.</p>
       <form className="admin-operation-form" onSubmit={submitPayroll}>
-        <label>Employee{employeeSelect(payrollEmployeeId, setPayrollEmployeeId)}</label>
+        <label>Employee{employeeSelect(payrollEmployeeId, id => { setPayrollRate(null); setPayrollEmployeeId(id); })}</label>
         <label>Date from<input type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} required /></label>
         <label>Date to<input type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} min={dateFrom} required /></label>
-        <p className="rate-note">Rate: 40 per hour</p>
+        {payrollRate && <p>Saved rates · Hourly {payrollRate.hourlyRate.toFixed(2)} · Daily {payrollRate.dailyRate.toFixed(2)}</p>}
         <button type="submit" disabled={payrollBusy || employeeLoading || employees.length === 0}>{payrollBusy ? "Generating…" : "Generate payroll"}</button>
       </form>
       {payroll && <div className="payroll-result" role="status">
         <strong>{payroll.employeeCode} — {payroll.employeeName}</strong>
         <span>{payroll.dateFrom} to {payroll.dateTo}</span>
-        <span>{payroll.hoursWorked.toFixed(2)} hours × 40 = {payroll.totalAmount.toFixed(2)}</span>
+        <span>{payroll.hoursWorked.toFixed(2)} hours × {payroll.hourlyRate.toFixed(2)} = {payroll.totalAmount.toFixed(2)}</span>
+        <span>{payroll.daysWorked} present days × {payroll.dailyRate.toFixed(2)} = {payroll.dailyAmount.toFixed(2)}</span>
       </div>}
     </section>}
     {action === "lookup" && <section>
-      <h2>Attendance by date</h2>
-      <p>Choose a date and one employee, or select all employees to review the whole day.</p>
+      <h2>Attendance lookup</h2>
+      <p>Review one day for everyone or a date range for one employee.</p>
       <form className="admin-operation-form" onSubmit={submitAttendanceLookup}>
-        <label>Attendance date<input type="date" value={lookupDate} onChange={(event) => setLookupDate(event.target.value)} required /></label>
-        <label>Employee<select value={lookupEmployeeId} onChange={(event) => setLookupEmployeeId(event.target.value)}>
-          <option value="">All employees</option>
+        <label>View<select value={lookupMode} onChange={(e) => { setLookupMode(e.target.value as "day" | "period"); setLookupRows(null); setRangeRows(null); }}>
+          <option value="day">Particular day</option><option value="period">Employee date range</option>
+        </select></label>
+        {lookupMode === "day" ? <label>Attendance date<input type="date" value={lookupDate} onChange={(event) => setLookupDate(event.target.value)} required /></label>
+          : <><label>From<input type="date" value={lookupFrom} onChange={(e) => setLookupFrom(e.target.value)} required /></label>
+            <label>To<input type="date" min={lookupFrom} value={lookupTo} onChange={(e) => setLookupTo(e.target.value)} required /></label></>}
+        <label>Employee<select required={lookupMode === "period"} value={lookupEmployeeId} onChange={(event) => setLookupEmployeeId(event.target.value)}>
+          <option value="">{lookupMode === "day" ? "All employees" : "Select employee"}</option>
           {employees.map((employee) => <option key={employee.id} value={employee.id}>{employee.employeeCode} — {employee.fullName}</option>)}
         </select></label>
         <button type="submit" disabled={lookupBusy || employeeLoading}>{lookupBusy ? "Loading attendance…" : "Check attendance"}</button>
       </form>
+      {rangeRows && <div className="table-scroll lookup-results"><table><thead><tr><th>Date</th><th>Check in</th><th>Check out</th><th>Status</th></tr></thead><tbody>
+        {rangeRows.map((row) => <tr key={row.date}><td>{row.date}</td>
+          <td>{row.checkInTime ? new Date(row.checkInTime).toLocaleTimeString() : "—"}</td>
+          <td>{row.checkOutTime ? new Date(row.checkOutTime).toLocaleTimeString() : "—"}</td><td>{row.status}</td></tr>)}
+      </tbody></table></div>}
       {lookupRows && <div className="table-scroll lookup-results">
         {lookupRows.length === 0 ? <p>No active employees matched this selection.</p> : <table><thead><tr><th>Employee</th><th>Check in</th><th>Check out</th><th>Status</th></tr></thead><tbody>
           {lookupRows.map((row, index) => {
@@ -380,8 +421,8 @@ export default function AdminOperationsPanel({ adminPanelToken, onAuthorizationE
       </section>
     </div>}
     <section className="panel admin-payroll-history"><h2>Recent saved payroll records</h2>
-      {payrollRecords.length === 0 ? <p>No payroll records generated yet.</p> : <div className="table-scroll"><table><thead><tr><th>Employee</th><th>Date range</th><th>Hours</th><th>Rate</th><th>Amount</th></tr></thead><tbody>
-        {payrollRecords.map((record) => <tr key={record.id}><td>{record.employeeCode} — {record.employeeName}</td><td>{record.dateFrom} – {record.dateTo}</td><td>{record.hoursWorked.toFixed(2)}</td><td>{record.hourlyRate.toFixed(2)}</td><td>{record.totalAmount.toFixed(2)}</td></tr>)}
+      {payrollRecords.length === 0 ? <p>No payroll records generated yet.</p> : <div className="table-scroll"><table><thead><tr><th>Employee</th><th>Date range</th><th>Hours</th><th>Days</th><th>Hourly amount</th><th>Daily amount</th></tr></thead><tbody>
+        {payrollRecords.map((record) => <tr key={record.id}><td>{record.employeeCode} — {record.employeeName}</td><td>{record.dateFrom} – {record.dateTo}</td><td>{record.hoursWorked.toFixed(2)}</td><td>{record.daysWorked}</td><td>{record.totalAmount.toFixed(2)}</td><td>{record.dailyAmount.toFixed(2)}</td></tr>)}
       </tbody></table></div>}
     </section>
   </div>;

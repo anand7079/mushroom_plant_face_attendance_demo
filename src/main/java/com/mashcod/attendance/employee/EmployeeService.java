@@ -94,6 +94,9 @@ public class EmployeeService {
 
     @Transactional
     public EmployeeResponse createEmployee(CreateEmployeeRequest request, String actorEmail, UUID companyId) {
+        if (request.getJoiningDate() == null) {
+            throw new IllegalArgumentException("Joining date is required");
+        }
         String employeeCode = request.getEmployeeCode() != null ? request.getEmployeeCode().trim() : "";
 
         if (employeeRepository.existsByCompanyIdAndEmployeeCode(companyId, employeeCode)) {
@@ -117,6 +120,8 @@ public class EmployeeService {
         employee.setDepartment(request.getDepartment());
         employee.setDesignation(request.getDesignation());
         employee.setJoiningDate(request.getJoiningDate());
+        employee.setInitialPaidThrough(request.getJoiningDate().minusDays(1));
+        EmployeeRateService.apply(employee, request.getRateType(), request.getRateAmount());
         employee.setStatus("ACTIVE");
 
         Employee saved = employeeRepository.save(employee);
@@ -182,7 +187,15 @@ public class EmployeeService {
         employee.setFullName(request.getFullName());
         employee.setDepartment(request.getDepartment());
         employee.setDesignation(request.getDesignation());
-        employee.setJoiningDate(request.getJoiningDate());
+        if (request.getJoiningDate() != null && !request.getJoiningDate().equals(employee.getJoiningDate())) {
+            Integer payments = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM employee_payments WHERE company_id=? AND employee_id=?",
+                    Integer.class, companyId, employeeId);
+            employee.setJoiningDate(request.getJoiningDate());
+            if (payments != null && payments == 0) {
+                employee.setInitialPaidThrough(request.getJoiningDate().minusDays(1));
+            }
+        }
 
         Employee saved = employeeRepository.save(employee);
 

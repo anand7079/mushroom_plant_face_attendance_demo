@@ -42,7 +42,7 @@ public class KioskAttendanceService {
     // Short intervals are for the current demo; review before production rollout.
     private static final int CHECK_IN_RETRY_MINUTES = 2;
     private static final int CHECK_OUT_RETRY_MINUTES = 20;
-    private static final int CHECK_OUT_DELAY_MINUTES = 2;
+    private static final int CHECK_OUT_DELAY_MINUTES = 120;
 
     private final EmployeeRepository employees;
     private final FaceProfileRepository faceProfiles;
@@ -308,8 +308,8 @@ public class KioskAttendanceService {
         ZoneId zone = zoneFor(companyId);
         Window window = window(OffsetDateTime.now(zone).toLocalDate(), zone);
         return jdbc.queryForList("""
-            SELECT e.employee_code AS "employeeCode", e.full_name AS "fullName",
-                       MAX(a.event_time) FILTER (WHERE a.event_type='CHECK_IN') AS "checkInTime",
+            SELECT e.id AS "employeeId", e.employee_code AS "employeeCode", e.full_name AS "fullName",
+                       MIN(a.event_time) FILTER (WHERE a.event_type='CHECK_IN') AS "checkInTime",
                        MAX(a.event_time) FILTER (WHERE a.event_type='CHECK_OUT') AS "checkOutTime",
                        COUNT(*) FILTER (WHERE a.event_type='CHECK_IN') AS checkIns,
                        COUNT(*) FILTER (WHERE a.event_type='CHECK_OUT') AS checkOuts
@@ -394,7 +394,7 @@ public class KioskAttendanceService {
 
         if (checkIn != null) {
             OffsetDateTime eligible = checkIn.getEventTime().plusMinutes(CHECK_OUT_DELAY_MINUTES);
-            if (now.isBefore(eligible)) return new Action(CHECK_OUT, false, "TOO_EARLY", eligible, "Check-out is available two minutes after check-in");
+            if (now.isBefore(eligible)) return new Action(CHECK_OUT, false, "TOO_EARLY", eligible, "Check-out is available two hours after check-in");
             List<AttendanceAttempt> outAttempts = attempts.findByCompanyIdAndEmployeeIdAndWorkDateOrderByEventTimeAsc(
                     companyId, employeeId, window.date()).stream().filter(a -> CHECK_OUT.equals(a.getEventType())).toList();
             if (!outAttempts.isEmpty()) {
@@ -423,7 +423,7 @@ public class KioskAttendanceService {
         if (retryOpen) return new Action(CHECK_IN, true, "RETRY_WINDOW", first.plusMinutes(CHECK_IN_RETRY_MINUTES), null);
         OffsetDateTime outEligible = inAttempts.get(0).getEventTime().plusMinutes(CHECK_OUT_DELAY_MINUTES);
         if (now.isBefore(outEligible)) return new Action(CHECK_IN, false, "RETRY_WINDOW_CLOSED", outEligible,
-                "The two-minute check-in retry window is closed; check-out becomes available two minutes after the first attempt");
+                "The check-in retry window is closed; check-out becomes available two hours after the first attempt");
         List<AttendanceAttempt> outAttempts = allAttempts.stream().filter(a -> CHECK_OUT.equals(a.getEventType())).toList();
         if (!outAttempts.isEmpty()) {
             AttendanceAttempt firstOut = outAttempts.get(0);

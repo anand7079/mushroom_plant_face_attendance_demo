@@ -38,6 +38,15 @@ public class PayrollRecord {
     @Column(name = "hourly_rate", nullable = false, precision = 10, scale = 2)
     private BigDecimal hourlyRate;
 
+    @Column(name = "daily_rate", nullable = false, precision = 10, scale = 2)
+    private BigDecimal dailyRate;
+
+    @Column(name = "days_worked", nullable = false)
+    private int daysWorked;
+
+    @Column(name = "daily_amount", nullable = false, precision = 12, scale = 2)
+    private BigDecimal dailyAmount;
+
     @Column(name = "total_amount", nullable = false, precision = 12, scale = 2)
     private BigDecimal totalAmount;
 

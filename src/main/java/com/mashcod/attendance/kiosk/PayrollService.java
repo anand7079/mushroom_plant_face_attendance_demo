@@ -1,133 +1,116 @@
 package com.mashcod.attendance.kiosk;
 
-import com.mashcod.attendance.persistence.entity.AppUser;
-import com.mashcod.attendance.persistence.entity.AttendanceEvent;
-import com.mashcod.attendance.persistence.entity.Employee;
-import com.mashcod.attendance.persistence.entity.Office;
-import com.mashcod.attendance.persistence.entity.PayrollRecord;
-import com.mashcod.attendance.persistence.repository.AppUserRepository;
-import com.mashcod.attendance.persistence.repository.AttendanceEventRepository;
-import com.mashcod.attendance.persistence.repository.EmployeeRepository;
-import com.mashcod.attendance.persistence.repository.OfficeRepository;
-import com.mashcod.attendance.persistence.repository.PayrollRecordRepository;
+import com.mashcod.attendance.persistence.entity.*;
+import com.mashcod.attendance.persistence.repository.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.time.Duration;
-import java.time.LocalDate;
-import java.time.OffsetDateTime;
-import java.time.ZoneId;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
+import java.time.*;
+import java.util.*;
 
 @Service
 public class PayrollService {
-    private static final BigDecimal HOURLY_RATE = new BigDecimal("40.00");
-    private static final String CHECK_IN = "CHECK_IN";
-    private static final String CHECK_OUT = "CHECK_OUT";
-
     private final EmployeeRepository employees;
     private final AttendanceEventRepository events;
     private final OfficeRepository offices;
-    private final PayrollRecordRepository payrollRecords;
+    private final PayrollRecordRepository records;
     private final AppUserRepository users;
     private final JdbcTemplate jdbc;
 
     public PayrollService(EmployeeRepository employees, AttendanceEventRepository events, OfficeRepository offices,
-                         PayrollRecordRepository payrollRecords, AppUserRepository users, JdbcTemplate jdbc) {
-        this.employees = employees;
-        this.events = events;
-        this.offices = offices;
-        this.payrollRecords = payrollRecords;
-        this.users = users;
-        this.jdbc = jdbc;
+                          PayrollRecordRepository records, AppUserRepository users, JdbcTemplate jdbc) {
+        this.employees = employees; this.events = events; this.offices = offices;
+        this.records = records; this.users = users; this.jdbc = jdbc;
     }
 
     @Transactional
-    public PayrollResponse generate(UUID employeeId, UUID companyId, LocalDate dateFrom, LocalDate dateTo,
-                                    String actorEmail) {
-        if (dateFrom == null || dateTo == null || dateTo.isBefore(dateFrom))
-            throw new IllegalArgumentException("Select a valid payroll date range");
+    public PayrollResponse generate(UUID employeeId, UUID companyId, LocalDate from, LocalDate to, String actorEmail) {
+        validateRange(from, to);
         Employee employee = employees.findByIdAndCompanyId(employeeId, companyId)
                 .orElseThrow(() -> new IllegalArgumentException("Employee not found"));
         if (!"ACTIVE".equals(employee.getStatus())) throw new IllegalArgumentException("Employee is not active");
-
-        ZoneId zone = offices.findFirstByCompanyId(companyId).map(Office::getTimezone)
-                .map(this::safeZone).orElse(ZoneId.of("Asia/Kolkata"));
-        OffsetDateTime start = dateFrom.atStartOfDay(zone).toOffsetDateTime();
-        OffsetDateTime end = dateTo.plusDays(1).atStartOfDay(zone).toOffsetDateTime();
-        List<AttendanceEvent> rangeEvents = events
-                .findByCompanyIdAndEmployeeIdAndEventTimeGreaterThanEqualAndEventTimeLessThanOrderByEventTimeAsc(
-                        companyId, employeeId, start, end);
-
-        Map<LocalDate, List<AttendanceEvent>> byDay = new HashMap<>();
-        for (AttendanceEvent event : rangeEvents) {
-            LocalDate localDate = event.getEventTime().atZoneSameInstant(zone).toLocalDate();
-            byDay.computeIfAbsent(localDate, ignored -> new ArrayList<>()).add(event);
-        }
-
-        long completedSeconds = 0;
-        int completedDays = 0;
-        for (List<AttendanceEvent> dayEvents : byDay.values()) {
-            OffsetDateTime in = dayEvents.stream().filter(e -> CHECK_IN.equals(e.getEventType()))
-                    .map(AttendanceEvent::getEventTime).min(OffsetDateTime::compareTo).orElse(null);
-            OffsetDateTime out = dayEvents.stream().filter(e -> CHECK_OUT.equals(e.getEventType()))
-                    .map(AttendanceEvent::getEventTime).max(OffsetDateTime::compareTo).orElse(null);
-            if (in != null && out != null && out.isAfter(in)) {
-                completedSeconds += Duration.between(in, out).getSeconds();
-                completedDays++;
-            }
-        }
-
-        BigDecimal hours = BigDecimal.valueOf(completedSeconds)
-                .divide(BigDecimal.valueOf(3600), 2, RoundingMode.HALF_UP);
-        BigDecimal amount = hours.multiply(HOURLY_RATE).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal hourlyRate = employee.getHourlyRate();
+        BigDecimal dailyRate = employee.getDailyRate();
+        Totals totals = totals(companyId, employeeId, from, to);
+        BigDecimal hourlyAmount = money(totals.hours().multiply(hourlyRate));
+        BigDecimal dailyAmount = money(BigDecimal.valueOf(totals.days()).multiply(dailyRate));
         AppUser actor = users.findByCompanyIdAndEmail(companyId, actorEmail.toLowerCase().trim()).orElse(null);
         PayrollRecord record = new PayrollRecord();
-        record.setCompanyId(companyId);
-        record.setEmployeeId(employeeId);
-        record.setDateFrom(dateFrom);
-        record.setDateTo(dateTo);
-        record.setHoursWorked(hours);
-        record.setHourlyRate(HOURLY_RATE);
-        record.setTotalAmount(amount);
+        record.setCompanyId(companyId); record.setEmployeeId(employeeId);
+        record.setDateFrom(from); record.setDateTo(to); record.setHoursWorked(totals.hours());
+        record.setHourlyRate(hourlyRate); record.setDailyRate(dailyRate); record.setDaysWorked(totals.days());
+        record.setTotalAmount(hourlyAmount); record.setDailyAmount(dailyAmount);
         record.setGeneratedByUserId(actor == null ? null : actor.getId());
-        PayrollRecord saved = payrollRecords.saveAndFlush(record);
+        PayrollRecord saved = records.saveAndFlush(record);
         jdbc.update("INSERT INTO audit_logs (id, company_id, actor_user_id, action, entity_type, entity_id, reason, metadata) " +
-                        "VALUES (gen_random_uuid(), ?, ?, 'PAYROLL_GENERATED', 'PAYROLL', ?, ?, '{}'::jsonb)",
+                "VALUES (gen_random_uuid(), ?, ?, 'PAYROLL_GENERATED', 'PAYROLL', ?, ?, '{}'::jsonb)",
                 companyId, actor == null ? null : actor.getId(), saved.getId(),
-                employee.getEmployeeCode() + " " + dateFrom + ".." + dateTo + " hours=" + hours + " amount=" + amount);
-        return toResponse(payrollRecords.findById(saved.getId()).orElse(saved), employee);
+                employee.getEmployeeCode() + " " + from + ".." + to);
+        return response(records.findById(saved.getId()).orElse(saved), employee);
     }
 
     @Transactional(readOnly = true)
     public List<PayrollResponse> recent(UUID companyId) {
         List<PayrollResponse> result = new ArrayList<>();
-        for (PayrollRecord record : payrollRecords.findTop50ByCompanyIdOrderByCreatedAtDesc(companyId)) {
+        for (PayrollRecord record : records.findTop50ByCompanyIdOrderByCreatedAtDesc(companyId))
             employees.findByIdAndCompanyId(record.getEmployeeId(), companyId)
-                    .ifPresent(employee -> result.add(toResponse(record, employee)));
-        }
+                    .ifPresent(e -> result.add(response(record, e)));
         return result;
     }
 
-    private PayrollResponse toResponse(PayrollRecord record, Employee employee) {
-        return new PayrollResponse(record.getId(), employee.getId(), employee.getEmployeeCode(), employee.getFullName(),
-                record.getDateFrom(), record.getDateTo(), record.getHoursWorked(), record.getHourlyRate(),
-                record.getTotalAmount(), record.getCreatedAt());
+    public ZoneId zone(UUID companyId) {
+        return offices.findFirstByCompanyId(companyId).map(Office::getTimezone).map(id -> {
+            try { return ZoneId.of(id); } catch (DateTimeException ex) { return ZoneId.of("Asia/Kolkata"); }
+        }).orElse(ZoneId.of("Asia/Kolkata"));
     }
 
-    private ZoneId safeZone(String id) {
-        try { return ZoneId.of(id); } catch (Exception ignored) { return ZoneId.of("Asia/Kolkata"); }
+    public Totals totals(UUID companyId, UUID employeeId, LocalDate from, LocalDate to) {
+        validateRange(from, to);
+        ZoneId zone = zone(companyId);
+        List<AttendanceEvent> range = events.findByCompanyIdAndEmployeeIdAndEventTimeGreaterThanEqualAndEventTimeLessThanOrderByEventTimeAsc(
+                companyId, employeeId, from.atStartOfDay(zone).toOffsetDateTime(),
+                to.plusDays(1).atStartOfDay(zone).toOffsetDateTime());
+        Map<LocalDate, List<AttendanceEvent>> days = new HashMap<>();
+        for (AttendanceEvent event : range)
+            days.computeIfAbsent(event.getEventTime().atZoneSameInstant(zone).toLocalDate(), k -> new ArrayList<>()).add(event);
+        long seconds = 0; int present = 0;
+        for (List<AttendanceEvent> day : days.values()) {
+            OffsetDateTime in = day.stream().filter(e -> "CHECK_IN".equals(e.getEventType()))
+                    .map(AttendanceEvent::getEventTime).min(OffsetDateTime::compareTo).orElse(null);
+            OffsetDateTime out = day.stream().filter(e -> "CHECK_OUT".equals(e.getEventType()))
+                    .map(AttendanceEvent::getEventTime).max(OffsetDateTime::compareTo).orElse(null);
+            if (in != null && out != null && out.isAfter(in)) {
+                seconds += Duration.between(in, out).getSeconds(); present++;
+            }
+        }
+        return new Totals(BigDecimal.valueOf(seconds).divide(BigDecimal.valueOf(3600), 2, RoundingMode.HALF_UP), present);
     }
 
+    public static void validateRange(LocalDate from, LocalDate to) {
+        if (from == null || to == null || to.isBefore(from))
+            throw new IllegalArgumentException("Select a valid date range");
+    }
+
+    public static BigDecimal rate(BigDecimal value) {
+        if (value == null) return BigDecimal.ZERO.setScale(2);
+        if (value.signum() < 0 || value.compareTo(new BigDecimal("99999999.99")) > 0)
+            throw new IllegalArgumentException("Rates must be between 0 and 99999999.99");
+        return money(value);
+    }
+
+    public static BigDecimal money(BigDecimal value) { return value.setScale(2, RoundingMode.HALF_UP); }
+
+    private PayrollResponse response(PayrollRecord r, Employee e) {
+        return new PayrollResponse(r.getId(), e.getId(), e.getEmployeeCode(), e.getFullName(),
+                r.getDateFrom(), r.getDateTo(), r.getHoursWorked(), r.getHourlyRate(), r.getTotalAmount(),
+                r.getDaysWorked(), r.getDailyRate(), r.getDailyAmount(), r.getCreatedAt());
+    }
+
+    public record Totals(BigDecimal hours, int days) {}
     public record PayrollResponse(UUID id, UUID employeeId, String employeeCode, String employeeName,
-                                  LocalDate dateFrom, LocalDate dateTo, BigDecimal hoursWorked,
-                                  BigDecimal hourlyRate, BigDecimal totalAmount, OffsetDateTime createdAt) {}
+            LocalDate dateFrom, LocalDate dateTo, BigDecimal hoursWorked, BigDecimal hourlyRate,
+            BigDecimal totalAmount, int daysWorked, BigDecimal dailyRate, BigDecimal dailyAmount, OffsetDateTime createdAt) {}
 }

@@ -39,6 +39,8 @@ export default function EmployeesPage() {
     joiningDate: "",
   });
   const [createError, setCreateError] = useState<string | null>(null);
+  const [rateType, setRateType] = useState<"HOURLY" | "DAILY">("HOURLY");
+  const [rateAmount, setRateAmount] = useState("");
   const [creatingLoading, setCreatingLoading] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [deletingType, setDeletingType] = useState<"deactivate" | "activate">("deactivate");
@@ -91,10 +93,13 @@ export default function EmployeesPage() {
         fullName: createForm.fullName.trim(),
         department: createForm.department.trim() || undefined,
         designation: createForm.designation.trim() || undefined,
-        joiningDate: createForm.joiningDate || undefined,
+        joiningDate: createForm.joiningDate,
+        rateType,
+        rateAmount: Number(rateAmount || 0),
       };
       const employee = await createEmployee(request);
       setCreating(false);
+      setRateType("HOURLY"); setRateAmount("");
       setCreateForm({
         employeeCode: "",
         fullName: "",
@@ -183,9 +188,19 @@ export default function EmployeesPage() {
               <input
                 type="date"
                 value={createForm.joiningDate}
+                required
                 onChange={(e) => handleCreateChange("joiningDate", e.target.value)}
                 disabled={creatingLoading}
               />
+            </div>
+            <div className="field"><label>Rate type</label>
+              <select value={rateType} onChange={e => setRateType(e.target.value as "HOURLY" | "DAILY")} disabled={creatingLoading}>
+                <option value="HOURLY">Per hour</option><option value="DAILY">Per day</option>
+              </select>
+            </div>
+            <div className="field"><label>Rate amount</label>
+              <input type="number" min="0" max="99999999.99" step="0.01" placeholder="0"
+                value={rateAmount} onChange={e => setRateAmount(e.target.value)} disabled={creatingLoading} />
             </div>
             {createError && <p className="error-message">{createError}</p>}
             <div className="form-actions">
